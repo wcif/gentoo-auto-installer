@@ -16,6 +16,7 @@ check_settings() {
 	[[ $MODE == erase || $MODE == free ]] || die "MODE must be erase or free"
 	[[ $KERNEL == cachyos || $KERNEL == gentoo ]] || die "KERNEL must be cachyos or gentoo"
 	[[ $DESKTOP == hyprland || $DESKTOP == oxwm || $DESKTOP == both ]] || die "DESKTOP must be hyprland, oxwm or both"
+	[[ $GAMING == yes || $GAMING == no ]] || die "GAMING must be yes or no"
 	[[ $USERNAME =~ ^[a-z][a-z0-9_-]{0,30}$ ]] || die "Invalid username: $USERNAME"
 	[[ $HOST =~ ^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$ ]] || die "Invalid computer name: $HOST"
 	[[ $XKB =~ ^[a-z]+$ ]] || die "Invalid keyboard layout: $XKB"
@@ -173,6 +174,7 @@ in_chroot() {
 	local sets=(@desktop-base)
 	if [[ $DESKTOP != oxwm ]]; then sets+=(@desktop-hyprland); fi
 	if [[ $DESKTOP != hyprland ]]; then sets+=(@desktop-oxwm); fi
+	if [[ $GAMING == yes ]]; then sets+=(@gaming); fi
 	step "Installing the desktop"
 	pkg "${sets[@]}"
 
@@ -223,6 +225,12 @@ in_chroot() {
 		sed "s/@XKB@/$XKB/" "$files/00-keyboard.conf" >/etc/X11/xorg.conf.d/00-keyboard.conf
 	fi
 	chown -R "$USERNAME:" "$config"
+	if [[ $GAMING == yes ]]; then
+		install -m755 "$files/gaming-setup" /usr/local/bin/gaming-setup
+		install -m644 "$files/gaming-setup.service" /etc/systemd/system/gaming-setup.service
+		systemctl enable gaming-setup
+		usermod --append --groups gamemode "$USERNAME"
+	fi
 
 	cat >/etc/greetd/config.toml <<-EOF
 		[terminal]
@@ -258,7 +266,7 @@ main() {
 	step "Downloading the Gentoo base system"
 	unpack_base
 	arch-chroot "$mnt" env USERNAME="$USERNAME" HOST="$HOST" TIMEZONE="$TIMEZONE" LOCALE="$LOCALE" XKB="$XKB" \
-		KERNEL="$KERNEL" DESKTOP="$DESKTOP" bash /var/db/repos/gentoo-auto-installer/install.sh --chroot
+		KERNEL="$KERNEL" DESKTOP="$DESKTOP" GAMING="$GAMING" bash /var/db/repos/gentoo-auto-installer/install.sh --chroot
 	# Set last and already hashed, so the password itself is never on disk or in a process list.
 	arch-chroot "$mnt" chpasswd --encrypted <<<"$USERNAME:$hash"
 	ln -sf ../run/systemd/resolve/stub-resolv.conf "$mnt/etc/resolv.conf"

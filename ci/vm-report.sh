@@ -48,6 +48,23 @@ case $boot in
 	yes | script -qec gentoo-update /dev/null >/home/ci-update.log 2>&1 || { touch /home/ci-failed; echo "FAIL: gentoo-update"; }
 	tr -d '\r' </home/ci-update.log | grep -v '^>>> Jobs' | tail -n 60
 	check "gentoo-update took a snapshot" compgen -G "/.snapshots/20*"
+	for app in com.valvesoftware.Steam net.lutris.Lutris com.heroicgameslauncher.hgl com.discordapp.Discord; do
+		check "$app is installed" flatpak info "$app"
+	done
+	check "MangoHud is installed" bash -c 'flatpak list --runtime | grep -i mangohud'
+	proton=/home/tester/.var/app/com.valvesoftware.Steam/data/Steam/compatibilitytools.d/Proton-CachyOS
+	check "CachyOS Proton is installed" test -x $proton/proton
+	check "CachyOS Proton has its fixed name" grep '"Proton-CachyOS"' $proton/compatibilitytool.vdf
+	check "gaming setup finished" test -e /var/lib/gaming-setup-done
+	check "GameMode works" runuser -u tester -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus gamemoded --status
+	cat $proton/compatibilitytool.vdf; df -h / | tail -n1
+	# Steam needs a real graphics card and a login, so only look whether it opens.
+	runuser -u tester -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus \
+		DISPLAY=:0 WAYLAND_DISPLAY=wayland-1 flatpak run com.valvesoftware.Steam >/home/ci-steam.log 2>&1 &
+	sleep 150
+	tail -n 15 /home/ci-steam.log
+	echo "CI-SCREENSHOT-steam"
+	sleep 5
 	sed -i 's|^command = "start-hyprland"|command = "startx /usr/bin/oxwm"|' /etc/greetd/config.toml
 	reboot
 	;;

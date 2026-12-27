@@ -1,0 +1,14 @@
+[Unit]
+Description=Download the gaming apps
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=!/var/lib/gaming-setup-done
+
+[Service]
+Type=exec
+ExecStart=/usr/local/bin/gaming-setup
+Restart=on-failure
+RestartSec=60
+
+[Install]
+WantedBy=multi-user.target

@@ -27,3 +27,4 @@ sys-boot/os-prober
 sys-fs/btrfs-progs
 sys-fs/dosfstools
 sys-kernel/linux-firmware
+sys-apps/xdg-desktop-portal-gtk

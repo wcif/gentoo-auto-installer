@@ -9,3 +9,5 @@ dev-cpp/sdbus-c++ ~amd64
 x11-wm/oxwm::gentoo-auto-installer ~amd64
 # The compiler for OXWM, downloaded ready-made.
 dev-lang/zig-bin:0.17 ~amd64
+# Lets Steam use game controllers.
+games-util/game-device-udev-rules ~amd64

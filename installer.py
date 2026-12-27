@@ -139,6 +139,10 @@ class Window(Adw.ApplicationWindow):
         system = group("System")
         self.desktop = self.combo(system, "Desktop", DESKTOPS)
         self.kernel = self.combo(system, "Kernel", KERNELS)
+        self.gaming = Adw.SwitchRow(
+            title="Gaming apps", subtitle="Steam, CachyOS Proton, Lutris, Heroic, Discord, MangoHud and GameMode. "
+                                          "Several GB, downloaded in the background after the first start.")
+        system.add(self.gaming)
 
         button = Gtk.Button(label="Install", halign=Gtk.Align.CENTER, css_classes=["suggested-action", "pill"])
         button.connect("clicked", self.confirm)
@@ -182,7 +186,7 @@ class Window(Adw.ApplicationWindow):
     def start(self):
         settings = {
             "DISK": self.disk.value(), "MODE": self.mode.value(), "KERNEL": self.kernel.value(),
-            "DESKTOP": self.desktop.value(),
+            "DESKTOP": self.desktop.value(), "GAMING": "yes" if self.gaming.get_active() else "no",
             "USERNAME": self.username.get_text(), "HOST": self.host.get_text(),
             "TIMEZONE": self.timezone.value(), "LOCALE": self.language.value() + ".UTF-8",
             "XKB": self.keyboard.value(),

@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 img=/mnt/disk.img
 truncate -s 60G "$img"
 DISK=$(losetup --find --show --partscan "$img")
-export DISK MODE=erase KERNEL=cachyos DESKTOP=both USERNAME=tester HOST=gentoo-test TIMEZONE=UTC LOCALE=en_US.UTF-8 XKB=us
+export DISK MODE=erase KERNEL=cachyos DESKTOP=both GAMING=yes USERNAME=tester HOST=gentoo-test TIMEZONE=UTC LOCALE=en_US.UTF-8 XKB=us
 ./install.sh <<<'ci-password'
 
 # Test-only changes: log to the first serial port, report on the second (a login prompt owns the first), log in automatically and report.
@@ -40,7 +40,7 @@ wait_for() {
 	done
 	echo "The VM never reached: $1"
 }
-for desktop in hyprland oxwm; do
+for desktop in hyprland steam oxwm; do
 	wait_for "CI-SCREENSHOT-$desktop"
 	echo "screendump /tmp/$desktop.ppm" | socat - unix-connect:/tmp/monitor >/dev/null
 done

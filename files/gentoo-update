@@ -28,3 +28,6 @@ emaint sync --auto || echo "Some package sources are unreachable. Continuing wit
 emerge --ask --update --deep --newuse --quiet-build @world
 emerge --ask --depclean
 grub-mkconfig -o /boot/grub/grub.cfg
+if [[ -x /usr/local/bin/gaming-setup ]]; then
+	gaming-setup || echo "The gaming apps could not be updated. The rest of the system was."
+fi

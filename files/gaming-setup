@@ -1,0 +1,42 @@
+#!/bin/bash
+# Installs or updates the gaming apps. Runs in the background after the first start, and from gentoo-update.
+# They are Flatpaks because Steam needs a full set of 32-bit libraries, which would otherwise have to compile.
+set -euo pipefail
+((EUID == 0)) || exec sudo "$0" "$@"
+exec 9>/run/gaming-setup.lock
+flock 9
+
+flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install --noninteractive --or-update flathub \
+	com.valvesoftware.Steam net.lutris.Lutris com.heroicgameslauncher.hgl com.discordapp.Discord
+# MangoHud is a plugin and has to match the runtime Steam uses.
+runtime=$(flatpak info --show-runtime com.valvesoftware.Steam)
+flatpak install --noninteractive --or-update flathub "org.freedesktop.Platform.VulkanLayer.MangoHud//${runtime##*/}"
+flatpak update --noninteractive
+
+releases=https://github.com/CachyOS/proton-cachyos/releases
+tag=$(curl -fsS -o /dev/null -w '%{redirect_url}' "$releases/latest")
+tag=${tag##*/} name=proton-${tag##*/}-x86_64_v3
+[[ $tag == cachyos-*-slr ]] || { echo "Unexpected Proton release: $tag"; exit 1; }
+tmp=$(mktemp -d -p /var/tmp)
+trap 'rm -r "$tmp"' EXIT
+chmod 755 "$tmp"
+for home in /home/*/; do
+	user=$(stat -c %U "$home") tools=$home.var/app/com.valvesoftware.Steam/data/Steam/compatibilitytools.d
+	if [[ $(cat "$tools/Proton-CachyOS/release" 2>/dev/null) == "$tag" ]]; then continue; fi
+	if [[ ! -e $tmp/$name.tar.xz ]]; then
+		(cd "$tmp" && curl -fsSL --retry 5 -O "$releases/download/$tag/$name.tar.xz" -O "$releases/download/$tag/$name.sha512sum" &&
+			sha512sum --check "$name.sha512sum")
+	fi
+	# As the user, and under a fixed name, so games set to use it keep working after an update.
+	# shellcheck disable=SC2016 # expanded by the inner shell
+	runuser -u "$user" -- bash -euc '
+		mkdir -p "$1"; cd "$1"; rm -rf "$2" Proton-CachyOS.old
+		tar -xJf "$3/$2.tar.xz"
+		sed -i "s/\"$2\"/\"Proton-CachyOS\"/g" "$2/compatibilitytool.vdf"
+		echo "$4" >"$2/release"
+		if [[ -e Proton-CachyOS ]]; then mv Proton-CachyOS Proton-CachyOS.old; fi
+		mv "$2" Proton-CachyOS; rm -rf Proton-CachyOS.old
+	' - "$tools" "$name" "$tmp" "$tag"
+done
+touch /var/lib/gaming-setup-done

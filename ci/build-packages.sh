@@ -28,7 +28,7 @@ else
 fi
 
 build --update --deep --newuse @world
-desktop=(@desktop-base @desktop-hyprland @desktop-oxwm)
+desktop=(@desktop-base @desktop-hyprland @desktop-oxwm @gaming)
 build "${desktop[@]}" || {
 	# List every missing setting at once instead of one per run.
 	emerge --pretend --quiet --autounmask=y --autounmask-backtrack=y --backtrack=100 "${desktop[@]}" || true

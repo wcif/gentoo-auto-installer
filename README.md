@@ -32,13 +32,21 @@ Needs a processor with AVX2 (Intel from 2013, AMD from 2015).
 
 If you installed both, press F3 on the login screen to switch. It remembers your choice.
 
+## Gaming
+
+Turn on **Gaming apps** in the installer to get Steam, CachyOS Proton, Lutris, Heroic, Discord, MangoHud and GameMode. They download in the background after the first start and can take a while. `systemctl status gaming-setup` shows the progress.
+
+- **CachyOS Proton:** in Steam, open Settings, Compatibility, and pick **Proton-CachyOS** as the default.
+- **GameMode and the MangoHud overlay:** put this in a game's launch options: `gamemoderun mangohud %command%`
+- **Controllers:** Xbox and PlayStation controllers work by cable. For Bluetooth, use the Bluetooth icon in the bar.
+
 ## Update, and undo an update
 
 ```bash
 gentoo-update
 ```
 
-This takes a snapshot of the system first, and the last five are kept. If an update breaks something, restart, choose **Undo an update** in the boot menu, and pick a snapshot. To make it permanent, run this from there and restart:
+This also updates the gaming apps. It takes a snapshot of the system first, and the last five are kept. If an update breaks something, restart, choose **Undo an update** in the boot menu, and pick a snapshot. To make it permanent, run this from there and restart:
 
 ```bash
 gentoo-update rollback
