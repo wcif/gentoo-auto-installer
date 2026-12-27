@@ -45,8 +45,12 @@ case $boot in
 3)
 	check "back on the normal system" test "$root" = /@
 	check "rollback removed the change" test ! -e /etc/bad-update
-	yes | script -qec gentoo-update /dev/null >/home/ci-update.log 2>&1 || { touch /home/ci-failed; echo "FAIL: gentoo-update"; }
-	tr -d '\r' </home/ci-update.log | grep -v '^>>> Jobs' | tail -n 60
+	# The real script without its yes/no questions.
+	sed 's/ --ask / /' /usr/local/bin/gentoo-update >/home/ci-update; chmod +x /home/ci-update
+	date
+	timeout 2400 /home/ci-update </dev/null >/home/ci-update.log 2>&1 || { touch /home/ci-failed; echo "FAIL: gentoo-update"; }
+	date
+	grep -vE '^>>> (Jobs|Installing|Completed)|^$' /home/ci-update.log | cut -c1-200 | tail -n 100
 	check "gentoo-update took a snapshot" compgen -G "/.snapshots/20*"
 	for app in com.valvesoftware.Steam net.lutris.Lutris com.heroicgameslauncher.hgl com.discordapp.Discord; do
 		check "$app is installed" flatpak info "$app"

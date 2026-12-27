@@ -34,7 +34,7 @@ qemu-system-x86_64 -enable-kvm -cpu host -smp 4 -m 6G -vga none -device virtio-v
 	-serial file:/tmp/console.log -serial file:/tmp/report.log -monitor unix:/tmp/monitor,server,nowait &
 touch /tmp/report.log
 wait_for() {
-	for _ in {1..240}; do
+	for _ in {1..600}; do
 		if grep -qE "$1|CI-RESULT" /tmp/report.log; then return; fi
 		sleep 5
 	done

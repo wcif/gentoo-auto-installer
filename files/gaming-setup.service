@@ -6,7 +6,7 @@ ConditionPathExists=!/var/lib/gaming-setup-done
 
 [Service]
 Type=exec
-ExecStart=/usr/local/bin/gaming-setup
+ExecStart=/usr/bin/systemd-inhibit --what=idle:sleep --why="Downloading the gaming apps" /usr/local/bin/gaming-setup
 Restart=on-failure
 RestartSec=60
 

@@ -3,6 +3,8 @@
 # gentoo-update rollback   after booting a snapshot from the boot menu: make it the system again
 set -euo pipefail
 ((EUID == 0)) || exec sudo "$0" "$@"
+# Hyprland puts an idle computer to sleep, which must not happen halfway through an update.
+[[ -v KEPT_AWAKE ]] || KEPT_AWAKE=1 exec systemd-inhibit --what=idle:sleep --why="The system is updating" "$0" "$@"
 
 root=$(findmnt -no FSROOT /)
 
