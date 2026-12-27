@@ -24,7 +24,7 @@ btrfs subvolume snapshot / "/.snapshots/$(date +%F_%H-%M-%S)"
 # Keep the five newest; the names sort by date.
 printf '%s\n' /.snapshots/* | head -n -5 | xargs -r -n1 btrfs subvolume delete
 
-emaint sync --auto
+emaint sync --auto || echo "Some package sources are unreachable. Continuing with the ones that work."
 emerge --ask --update --deep --newuse --quiet-build @world
 emerge --ask --depclean
 grub-mkconfig -o /boot/grub/grub.cfg

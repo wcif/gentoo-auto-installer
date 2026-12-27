@@ -15,8 +15,17 @@ build() { emerge --quiet-build --buildpkg --jobs=2 --keep-going "$@"; }
 getuto
 emerge-webrsync --quiet
 emerge --quiet-build --oneshot dev-vcs/git
-source /repo/install.sh
-fetch_overlays /var/db/repos
+
+# Codeberg has outages, so fall back to the copy saved by the last build. The installer always uses that copy.
+sync_repo() { for _ in {1..10}; do if emaint sync --repo "$1"; then return; fi; sleep 30; done; return 1; }
+saved=/var/cache/binpkgs/repos.tar.gz overlays=(hyproverlay CachyOS-kernels)
+if sync_repo hyproverlay && sync_repo CachyOS-kernels; then
+	tar -czf "$saved" -C /var/db/repos "${overlays[@]}"
+else
+	echo "Using the recipes saved by the last build"
+	rm -rf /var/db/repos/{hyproverlay,CachyOS-kernels}
+	tar -xzf "$saved" -C /var/db/repos
+fi
 
 build --update --deep --newuse @world
 desktop=(@desktop-base @desktop-hyprland @desktop-oxwm)

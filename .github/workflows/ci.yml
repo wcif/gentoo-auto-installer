@@ -40,6 +40,7 @@ jobs:
           gh release view binhost >/dev/null 2>&1 || gh release create binhost --prerelease --title "Prebuilt packages" --notes "Used by the installer and by updates. Rebuilt daily."
           gh release download binhost --dir flat || true
           python3 ci/binhost.py unpack flat pkgs
+          mv flat/repos.tar.gz pkgs/ || true
           rm -rf flat
       - name: Build
         run: docker run --rm --privileged -v "$PWD:/repo:ro" -v "$PWD/pkgs:/var/cache/binpkgs" gentoo/stage3:amd64-desktop-systemd bash /repo/ci/build-packages.sh
@@ -49,6 +50,7 @@ jobs:
           sudo chown -R "$USER" pkgs
           mkdir -p flat
           python3 ci/binhost.py pack pkgs flat
+          cp pkgs/repos.tar.gz flat/
           ci/publish.sh flat
 
   install:

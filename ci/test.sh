@@ -58,12 +58,10 @@ if attempt; then umount "$tmp/m"; fail "erased a mounted disk"; fi
 umount "$tmp/m"
 echo "ok: refuses a disk that is in use"
 
-tries=0 ok_after=2 RETRY_DELAY=0
-git() { ((++tries > ok_after)); }
-(fetch_overlays "$tmp" && ((tries == 4))) >/dev/null || fail "overlays: did not recover from a site being down briefly"
-if (ok_after=99; fetch_overlays "$tmp") >/dev/null 2>&1; then fail "overlays: ignored a site that stays down"; fi
-unset -f git
-echo "ok: retries downloads, and stops if a site stays down"
+mkdir -p "$tmp/src/hyproverlay" "$tmp/repos"; tar -czf "$tmp/repos.tar.gz" -C "$tmp/src" hyproverlay
+(release=file://$tmp; fetch_overlays "$tmp/repos"); [[ -d $tmp/repos/hyproverlay ]] || fail "recipes were not unpacked"
+if (release=file://$tmp/missing; fetch_overlays "$tmp/repos") >/dev/null 2>&1; then fail "ignored a failed download"; fi
+echo "ok: gets the recipes, and stops before the disk if it cannot"
 
 PCI_ROOT=$tmp/pci
 gpu() { # expected-driver expected-other vendor:device...

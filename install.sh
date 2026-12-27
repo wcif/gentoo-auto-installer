@@ -6,6 +6,7 @@ set -euo pipefail
 here=$(dirname "$(realpath "${BASH_SOURCE[0]}")")
 mnt=/mnt/gentoo
 mirror=https://distfiles.gentoo.org/releases/amd64/autobuilds
+release=$(awk '/^sync-uri/ {print $3}' "$here/portage/binrepos.conf/hypr.conf")
 min_gib=40
 
 step() { echo "==> $*"; }
@@ -22,18 +23,11 @@ check_settings() {
 	[[ $TIMEZONE =~ ^[A-Za-z0-9_/+-]+$ && -f /usr/share/zoneinfo/$TIMEZONE ]] || die "Unknown timezone: $TIMEZONE"
 }
 
-# Clones the package repositories listed in overlays.conf into $1. Runs before the disk is touched,
-# so a site that is down cannot leave a half-installed computer.
+# Unpacks the Hyprland and CachyOS recipes into $1, from the same build as the prebuilt packages so the
+# two always match. Runs before the disk is touched, so an outage cannot leave a half-installed computer.
 fetch_overlays() {
-	local name uri try
-	while read -r name uri; do
-		for try in {1..10}; do
-			if git clone --quiet --depth 1 "$uri" "$1/$name"; then break; fi
-			((try < 10)) || die "Could not download $uri. Nothing was changed. Try again later."
-			echo "Retrying $uri in 30 seconds"
-			sleep "${RETRY_DELAY:-30}"
-		done
-	done < <(awk '/^\[/ {name = substr($0, 2, length($0) - 2)} /^sync-uri/ && name != "gentoo-auto-installer" {print name, $3}' "$here/portage/repos.conf/overlays.conf")
+	curl -fsSL --retry 5 --retry-connrefused "$release/repos.tar.gz" | tar -xz -C "$1" ||
+		die "Could not download the package recipes. Your disk was not changed. Check the connection and try again."
 }
 
 # Creates the EFI and root partitions in the largest free area of $DISK and never touches an
