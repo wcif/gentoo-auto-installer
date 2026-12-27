@@ -6,16 +6,21 @@ source /etc/default/grub
 
 entries=$(
 	for snap in $(printf '%s\n' /.snapshots/* | sort -r); do
-		kernel=$(printf '%s\n' "$snap"/boot/vmlinuz-* | sort -V | tail -n1)
+		kernel=$(printf '%s\n' "$snap"/boot/kernel-* | sort -V | tail -n1)
 		[[ -f $kernel ]] || continue
-		name=${snap##*/} version=${kernel##*/vmlinuz-}
+		name=${snap##*/} version=${kernel##*/kernel-}
 		dir=/@snapshots/$name/boot
+		# Processor microcode, when present, has to load before the main image.
+		images=
+		for image in "$snap"/boot/*-uc.img "$snap/boot/initramfs-$version.img"; do
+			[[ ! -f $image ]] || images+=" $dir/${image##*/}"
+		done
 		cat <<-EOF
 			menuentry "Gentoo as it was before the update on $name" {
 				insmod btrfs
 				search --no-floppy --fs-uuid --set=root $uuid
-				linux $dir/vmlinuz-$version root=UUID=$uuid rootflags=subvol=@snapshots/$name rw ${GRUB_CMDLINE_LINUX_DEFAULT:-}
-				initrd $dir/initramfs-$version.img
+				linux $dir/kernel-$version root=UUID=$uuid rootflags=subvol=@snapshots/$name rw ${GRUB_CMDLINE_LINUX_DEFAULT:-}
+				initrd$images
 			}
 		EOF
 	done

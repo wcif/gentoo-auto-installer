@@ -195,7 +195,7 @@ in_chroot() {
 
 	step "Creating your account"
 	useradd --create-home --groups wheel,video,audio,input "$USERNAME"
-	install -m440 /dev/stdin /etc/sudoers.d/wheel <<<'%wheel ALL=(ALL:ALL) ALL'
+	install -D -m440 /dev/stdin /etc/sudoers.d/wheel <<<'%wheel ALL=(ALL:ALL) ALL'
 	local config=/home/$USERNAME/.config
 	mkdir -p "$config"
 	local login=start-hyprland

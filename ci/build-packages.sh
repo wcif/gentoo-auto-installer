@@ -7,6 +7,7 @@ trap 'emaint --fix binhost' EXIT
 
 cp -r /repo/portage/. /etc/portage/
 rm /etc/portage/binrepos.conf/hypr.conf # already unpacked into /var/cache/binpkgs
+emaint --fix binhost # Portage only sees the packages from the last build once they are indexed
 build() { emerge --quiet-build --buildpkg --jobs=2 --keep-going "$@"; }
 
 getuto
@@ -25,7 +26,9 @@ build "${desktop[@]}" || {
 }
 # The newest kernel, and the long-term one for NVIDIA. Only packed, since a container cannot install a kernel.
 for kernel in sys-kernel/cachyos-kernel-bin '<sys-kernel/cachyos-kernel-bin-6.19'; do
+	version=$(portageq best_visible / ebuild "$kernel")
+	if compgen -G "/var/cache/binpkgs/sys-kernel/cachyos-kernel-bin/${version#*/}-*.gpkg.tar" >/dev/null; then continue; fi
 	emerge --quiet-build --onlydeps --onlydeps-with-rdeps=n "$kernel"
-	emerge --quiet-build --buildpkgonly --usepkg --nodeps "$kernel"
+	emerge --quiet-build --buildpkgonly --nodeps "$kernel"
 done
-eclean-pkg
+eclean-pkg --unique-use
