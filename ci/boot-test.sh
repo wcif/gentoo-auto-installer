@@ -12,7 +12,7 @@ export DISK MODE=erase KERNEL=cachyos USERNAME=tester HOST=gentoo-test TIMEZONE=
 root=$(lsblk -nrpo NAME,PARTLABEL "$DISK" | awk '$2 == "gentoo-root" {print $1}')
 mkdir -p /mnt/test
 mount -o subvol=@ "$root" /mnt/test
-sed -i 's/ nowatchdog/ nowatchdog console=tty0 console=ttyS0/' /mnt/test/boot/grub/grub.cfg
+sed -i 's/ nowatchdog/ nowatchdog console=tty0 console=ttyS0/' /mnt/test/boot/grub/grub.cfg /mnt/test/etc/default/grub
 printf '\n[initial_session]\ncommand = "start-hyprland"\nuser = "tester"\n' >>/mnt/test/etc/greetd/config.toml
 install -m755 ci/vm-report.sh /mnt/test/usr/local/bin/ci-report
 cat >/mnt/test/etc/systemd/system/ci-report.service <<-EOF
@@ -32,11 +32,16 @@ qemu-system-x86_64 -enable-kvm -cpu host -smp 4 -m 6G -vga none -device virtio-v
 	-drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/vars.fd \
 	-drive file="$img",format=raw,if=virtio -nic user,model=virtio \
 	-serial file:/tmp/serial.log -monitor unix:/tmp/monitor,server,nowait &
-for _ in {1..60}; do
-	sleep 5
-	if grep -q 'CI-REPORT-END' /tmp/serial.log; then break; fi
-done
-echo 'screendump /tmp/screen.ppm' | socat - unix-connect:/tmp/monitor >/dev/null; sleep 2
+wait_for() {
+	for _ in {1..60}; do
+		if grep -q "$1" /tmp/serial.log; then return; fi
+		sleep 5
+	done
+	echo "The VM never reached: $1"
+}
+wait_for CI-SCREENSHOT
+echo 'screendump /tmp/screen.ppm' | socat - unix-connect:/tmp/monitor >/dev/null
+wait_for CI-RESULT
 kill %1; wait || true
-tr -d '\r' </tmp/serial.log | tail -n 150
+tr -d '\r' </tmp/serial.log | tail -n 250
 grep -q 'CI-RESULT: pass' /tmp/serial.log

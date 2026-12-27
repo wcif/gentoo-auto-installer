@@ -1,17 +1,47 @@
 #!/bin/bash
-# Runs inside the test VM and prints to the serial port.
-sleep 45
-result=pass
-check() { if "${@:2}" >/dev/null 2>&1; then echo "ok: $1"; else echo "FAIL: $1"; result=fail; fi; }
-uname -r
-check "CachyOS kernel is running" bash -c 'uname -r | grep cachyos'
-for unit in greetd NetworkManager ananicy-cpp; do check "$unit is running" systemctl is-active "$unit"; done
-check "network works" curl -fsS https://distfiles.gentoo.org
-check "Hyprland accepts its config" runuser -u tester -- env XDG_RUNTIME_DIR=/tmp Hyprland --verify-config -c /home/tester/.config/hypr/hyprland.lua
-check "Hyprland is running" pgrep -x Hyprland
-check "status bar is running" pgrep -x waybar
-echo "--- failed services"; systemctl --failed --no-legend
-echo "--- packages compiled during the install"; grep -c ' ::: completed emerge' /var/log/emerge.log; grep -oP '(?<=Merging \()[^)]+|(?<=Compiling/Merging \()[^)]+' /var/log/emerge.log | tail -n 5
-[[ $result == pass ]] || journalctl -b --no-pager -u greetd | tail -n 40
-echo "CI-RESULT: $result"
-echo "CI-REPORT-END"
+# Runs at every boot of the test VM and prints to the serial port. First boot: check the desktop, take a
+# snapshot, change the system and boot the snapshot. Second: roll back. Third: check that the change is gone.
+# State lives in /home because that is not part of snapshots.
+check() { if "${@:2}" >/dev/null 2>&1; then echo "ok: $1"; else echo "FAIL: $1"; touch /home/ci-failed; fi; }
+end() { if [[ -e /home/ci-failed ]]; then echo "CI-RESULT: fail"; else echo "CI-RESULT: pass"; fi; exit; }
+root=$(findmnt -no FSROOT /)
+boot=$(($(cat /home/ci-boot 2>/dev/null || echo 0) + 1))
+echo "$boot" >/home/ci-boot
+sync
+echo "--- boot $boot, running from $root, kernel $(uname -r)"
+
+case $boot in
+1)
+	sleep 45
+	check "CachyOS kernel is running" grep cachyos /proc/version
+	for unit in greetd NetworkManager ananicy-cpp; do check "$unit is running" systemctl is-active "$unit"; done
+	check "network works" curl -fsS https://distfiles.gentoo.org
+	check "Hyprland accepts its config" runuser -u tester -- env XDG_RUNTIME_DIR=/tmp Hyprland --verify-config -c /home/tester/.config/hypr/hyprland.lua
+	check "Hyprland is running" pgrep -x Hyprland
+	check "status bar is running" pgrep -x waybar
+	echo "CI-SCREENSHOT"
+	sleep 5
+	echo "--- failed services"; systemctl --failed --no-legend
+	echo "--- packages compiled during the install"
+	grep -oP '(?<=Compiling/Merging \()[^)]+' /var/log/emerge.log | sort -u
+	[[ ! -e /home/ci-failed ]] || journalctl -b --no-pager -u greetd -t start-hyprland | tail -n 40
+
+	btrfs subvolume snapshot / /.snapshots/ci
+	touch /etc/bad-update
+	grub-mkconfig -o /boot/grub/grub.cfg
+	grub-reboot 'Undo an update>0'
+	reboot
+	;;
+2)
+	check "boot menu started the snapshot" test "$root" = /@snapshots/ci
+	check "snapshot is from before the change" test ! -e /etc/bad-update
+	gentoo-update rollback || touch /home/ci-failed
+	reboot
+	;;
+3)
+	check "back on the normal system" test "$root" = /@
+	check "rollback removed the change" test ! -e /etc/bad-update
+	end
+	;;
+*) end ;;
+esac

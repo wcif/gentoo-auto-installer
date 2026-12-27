@@ -42,7 +42,7 @@ jobs:
           python3 ci/binhost.py unpack flat pkgs
           rm -rf flat
       - name: Build
-        run: docker run --rm --privileged -v "$PWD:/repo:ro" -v "$PWD/pkgs:/var/cache/binpkgs" gentoo/stage3:desktop-systemd bash /repo/ci/build-packages.sh
+        run: docker run --rm --privileged -v "$PWD:/repo:ro" -v "$PWD/pkgs:/var/cache/binpkgs" gentoo/stage3:amd64-desktop-systemd bash /repo/ci/build-packages.sh
       - name: Publish
         if: always()
         run: |
@@ -63,7 +63,7 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q arch-install-scripts btrfs-progs dosfstools gdisk parted qemu-system-x86 ovmf socat imagemagick
           sudo mkdir -p /usr/share/openpgp-keys
-          docker run --rm gentoo/stage3:desktop-systemd cat /usr/share/openpgp-keys/gentoo-release.asc | sudo tee /usr/share/openpgp-keys/gentoo-release.asc >/dev/null
+          docker run --rm gentoo/stage3:amd64-desktop-systemd cat /usr/share/openpgp-keys/gentoo-release.asc | sudo tee /usr/share/openpgp-keys/gentoo-release.asc >/dev/null
       - name: Install and boot
         run: sudo ci/boot-test.sh
       - name: Convert screenshot

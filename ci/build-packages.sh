@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs inside the gentoo/stage3:desktop-systemd container. Compiles what Gentoo does not prebuild,
+# Runs inside the gentoo/stage3:amd64-desktop-systemd container. Compiles what Gentoo does not prebuild,
 # with the same settings the installer uses, into /var/cache/binpkgs.
 set -euo pipefail
 # Index whatever finished, so one failing package does not throw away hours of the others.
