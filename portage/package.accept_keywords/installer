@@ -4,3 +4,5 @@ sys-kernel/cachyos-kernel-bin::CachyOS-kernels ~amd64
 virtual/dist-kernel::CachyOS-kernels ~amd64
 app-admin/cachyos-settings::CachyOS-kernels ~amd64
 app-admin/ananicy-cpp::CachyOS-kernels ~amd64
+# Needed by hyproverlay, and Gentoo has no stable version yet.
+dev-cpp/sdbus-c++ ~amd64

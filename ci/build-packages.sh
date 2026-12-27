@@ -16,7 +16,11 @@ emaint sync --repo hyproverlay
 emaint sync --repo CachyOS-kernels
 
 build --update --deep --newuse @world
-build @hypr-desktop
+build @hypr-desktop || {
+	# List every missing setting at once instead of one per run.
+	emerge --pretend --quiet --autounmask=y --autounmask-backtrack=y --backtrack=100 @hypr-desktop || true
+	exit 1
+}
 # The newest kernel, and the long-term one for NVIDIA. Only packed, since a container cannot install a kernel.
 for kernel in sys-kernel/cachyos-kernel-bin '<sys-kernel/cachyos-kernel-bin-6.19'; do
 	emerge --quiet-build --onlydeps --onlydeps-with-rdeps=n "$kernel"
