@@ -3,7 +3,7 @@
 # environment and the user's password on stdin. Lines starting with "==> " drive its progress bar.
 set -euo pipefail
 
-here=$(dirname "$(realpath "$0")")
+here=$(dirname "$(realpath "${BASH_SOURCE[0]}")")
 mnt=/mnt/gentoo
 mirror=https://distfiles.gentoo.org/releases/amd64/autobuilds
 min_gib=40
@@ -20,6 +20,20 @@ check_settings() {
 	[[ $XKB =~ ^[a-z]+$ ]] || die "Invalid keyboard layout: $XKB"
 	[[ $LOCALE =~ ^[A-Za-z_@]+\.UTF-8$ ]] || die "Invalid language: $LOCALE"
 	[[ $TIMEZONE =~ ^[A-Za-z0-9_/+-]+$ && -f /usr/share/zoneinfo/$TIMEZONE ]] || die "Unknown timezone: $TIMEZONE"
+}
+
+# Clones the package repositories listed in overlays.conf into $1. Runs before the disk is touched,
+# so a site that is down cannot leave a half-installed computer.
+fetch_overlays() {
+	local name uri try
+	while read -r name uri; do
+		for try in {1..10}; do
+			if git clone --quiet --depth 1 "$uri" "$1/$name"; then break; fi
+			((try < 10)) || die "Could not download $uri. Nothing was changed. Try again later."
+			echo "Retrying $uri in 30 seconds"
+			sleep "${RETRY_DELAY:-30}"
+		done
+	done < <(awk '/^\[/ {name = substr($0, 2, length($0) - 2)} /^sync-uri/ && name != "gentoo-auto-installer" {print name, $3}' "$here/portage/repos.conf/overlays.conf")
 }
 
 # Creates the EFI and root partitions in the largest free area of $DISK and never touches an
@@ -106,8 +120,9 @@ unpack_base() {
 	rm -f "$mnt/etc/resolv.conf"
 	cp -L /etc/resolv.conf "$mnt/etc/resolv.conf"
 	cp -r "$here/portage/." "$mnt/etc/portage/"
-	# Also a package repository (OXWM), and updates keep it in sync with GitHub.
 	mkdir -p "$mnt/var/db/repos"
+	cp -r "$overlays/." "$mnt/var/db/repos/"
+	# This repository is one too (OXWM), and updates keep it in sync with GitHub.
 	cp -r "$here" "$mnt/var/db/repos/gentoo-auto-installer"
 }
 
@@ -143,9 +158,6 @@ in_chroot() {
 	step "Downloading the package list"
 	getuto
 	emerge-webrsync --quiet
-	pkg --oneshot dev-vcs/git
-	emaint sync --repo hyproverlay
-	emaint sync --repo CachyOS-kernels
 
 	detect_nvidia
 	if [[ $nvidia != none ]]; then
@@ -239,6 +251,10 @@ main() {
 	IFS= read -r password
 	[[ -n $password ]] || die "The password is empty"
 	hash=$(openssl passwd -6 -stdin <<<"$password")
+
+	step "Checking downloads"
+	overlays=$(mktemp -d)
+	fetch_overlays "$overlays"
 
 	step "Preparing the disk"
 	partition

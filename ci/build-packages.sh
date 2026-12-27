@@ -15,8 +15,8 @@ build() { emerge --quiet-build --buildpkg --jobs=2 --keep-going "$@"; }
 getuto
 emerge-webrsync --quiet
 emerge --quiet-build --oneshot dev-vcs/git
-emaint sync --repo hyproverlay
-emaint sync --repo CachyOS-kernels
+source /repo/install.sh
+fetch_overlays /var/db/repos
 
 build --update --deep --newuse @world
 desktop=(@desktop-base @desktop-hyprland @desktop-oxwm)

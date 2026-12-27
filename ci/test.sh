@@ -58,6 +58,13 @@ if attempt; then umount "$tmp/m"; fail "erased a mounted disk"; fi
 umount "$tmp/m"
 echo "ok: refuses a disk that is in use"
 
+tries=0 ok_after=2 RETRY_DELAY=0
+git() { ((++tries > ok_after)); }
+(fetch_overlays "$tmp" && ((tries == 4))) >/dev/null || fail "overlays: did not recover from a site being down briefly"
+if (ok_after=99; fetch_overlays "$tmp") >/dev/null 2>&1; then fail "overlays: ignored a site that stays down"; fi
+unset -f git
+echo "ok: retries downloads, and stops if a site stays down"
+
 PCI_ROOT=$tmp/pci
 gpu() { # expected-driver expected-other vendor:device...
 	local want="$1 $2" i=0 g; shift 2; rm -rf "$PCI_ROOT"
