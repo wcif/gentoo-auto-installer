@@ -50,7 +50,7 @@ Your files in `/home` are not part of snapshots, so undoing an update never remo
 
 - **Gentoo stable**: almost everything, prebuilt for modern processors (x86-64-v3) by Gentoo.
 - **[hyproverlay](https://codeberg.org/hyproverlay/hyproverlay)**: Hyprland, which Gentoo no longer packages itself.
-- **[GURU](https://github.com/gentoo/guru)**: OXWM only. Everything else in this community repository is blocked.
+- **This repository's `x11-wm/oxwm`**: the recipe for OXWM, built from its official release.
 - **[CachyOS-kernels](https://github.com/Szowisz/CachyOS-kernels)**: the CachyOS kernel and its performance settings.
 - **This repository's `binhost` release**: prebuilt copies of what Gentoo does not prebuild. GitHub Actions refreshes it daily. If a package is missing there, it is compiled on your computer instead.
 

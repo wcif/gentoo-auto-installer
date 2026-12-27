@@ -106,8 +106,9 @@ unpack_base() {
 	rm -f "$mnt/etc/resolv.conf"
 	cp -L /etc/resolv.conf "$mnt/etc/resolv.conf"
 	cp -r "$here/portage/." "$mnt/etc/portage/"
-	mkdir -p "$mnt/root/installer"
-	cp -r "$here/install.sh" "$here/files" "$mnt/root/installer/"
+	# Also a package repository (OXWM), and updates keep it in sync with GitHub.
+	mkdir -p "$mnt/var/db/repos"
+	cp -r "$here" "$mnt/var/db/repos/gentoo-auto-installer"
 }
 
 pkg() { emerge --quiet-build --jobs=4 --load-average="$(nproc)" "$@"; }
@@ -127,7 +128,7 @@ detect_nvidia() {
 
 in_chroot() {
 	set +u; source /etc/profile; set -u
-	local files=/root/installer/files
+	local files=/var/db/repos/gentoo-auto-installer/files
 
 	step "Setting language, time and keyboard"
 	ln -sf "../usr/share/zoneinfo/$TIMEZONE" /etc/localtime
@@ -145,7 +146,6 @@ in_chroot() {
 	pkg --oneshot dev-vcs/git
 	emaint sync --repo hyproverlay
 	emaint sync --repo CachyOS-kernels
-	emaint sync --repo guru
 
 	detect_nvidia
 	if [[ $nvidia != none ]]; then
@@ -212,7 +212,7 @@ in_chroot() {
 	if [[ $DESKTOP != hyprland ]]; then
 		# OXWM's own default config, which matches the installed version, plus autostart and hardware keys.
 		mkdir -p "$config/oxwm"
-		cat /usr/share/oxwm/templates/config.lua "$files/oxwm-extra.lua" >"$config/oxwm/config.lua"
+		cat /usr/share/oxwm/config.lua "$files/oxwm-extra.lua" >"$config/oxwm/config.lua"
 		mkdir -p /etc/X11/xorg.conf.d
 		sed "s/@XKB@/$XKB/" "$files/00-keyboard.conf" >/etc/X11/xorg.conf.d/00-keyboard.conf
 	fi
@@ -230,7 +230,6 @@ in_chroot() {
 	systemctl enable greetd NetworkManager bluetooth power-profiles-daemon ananicy-cpp systemd-timesyncd fstrim.timer
 	systemctl --global enable pipewire.socket pipewire-pulse.socket wireplumber.service
 	systemctl set-default graphical.target
-	rm -r /root/installer
 }
 
 main() {
@@ -248,7 +247,7 @@ main() {
 	step "Downloading the Gentoo base system"
 	unpack_base
 	arch-chroot "$mnt" env USERNAME="$USERNAME" HOST="$HOST" TIMEZONE="$TIMEZONE" LOCALE="$LOCALE" XKB="$XKB" \
-		KERNEL="$KERNEL" DESKTOP="$DESKTOP" bash /root/installer/install.sh --chroot
+		KERNEL="$KERNEL" DESKTOP="$DESKTOP" bash /var/db/repos/gentoo-auto-installer/install.sh --chroot
 	# Set last and already hashed, so the password itself is never on disk or in a process list.
 	arch-chroot "$mnt" chpasswd --encrypted <<<"$USERNAME:$hash"
 	rm "$mnt/etc/resolv.conf" # NetworkManager writes its own

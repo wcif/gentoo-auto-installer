@@ -6,6 +6,8 @@ set -euo pipefail
 trap 'emaint --fix binhost' EXIT
 
 cp -r /repo/portage/. /etc/portage/
+mkdir -p /var/db/repos/gentoo-auto-installer
+cp -r /repo/{metadata,profiles,x11-wm} /var/db/repos/gentoo-auto-installer/
 rm /etc/portage/binrepos.conf/hypr.conf # already unpacked into /var/cache/binpkgs
 emaint --fix binhost # Portage only sees the packages from the last build once they are indexed
 build() { emerge --quiet-build --buildpkg --jobs=2 --keep-going "$@"; }
@@ -15,7 +17,6 @@ emerge-webrsync --quiet
 emerge --quiet-build --oneshot dev-vcs/git
 emaint sync --repo hyproverlay
 emaint sync --repo CachyOS-kernels
-emaint sync --repo guru
 
 build --update --deep --newuse @world
 desktop=(@desktop-base @desktop-hyprland @desktop-oxwm)
