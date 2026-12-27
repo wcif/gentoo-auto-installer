@@ -1,0 +1,10 @@
+x11-wm/oxwm
+x11-base/xorg-server
+x11-apps/xinit
+gui-terms/alacritty
+x11-misc/dmenu
+x11-misc/dunst
+x11-misc/i3lock
+x11-misc/xclip
+x11-misc/xss-lock
+media-gfx/maim

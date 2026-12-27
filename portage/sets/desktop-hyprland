@@ -1,0 +1,12 @@
+gui-wm/hyprland
+gui-libs/xdg-desktop-portal-hyprland
+gui-apps/hyprlock
+gui-apps/hypridle
+gui-apps/waybar
+gui-apps/wofi
+gui-apps/mako
+gui-apps/grim
+gui-apps/slurp
+gui-apps/wl-clipboard
+gui-terms/foot
+x11-base/xwayland

@@ -1,6 +1,6 @@
 # gentoo-auto-installer
 
-Installs Gentoo with Hyprland and the CachyOS kernel from a graphical window. Almost everything is downloaded ready-made instead of compiled.
+Installs Gentoo with [Hyprland](https://hypr.land), [OXWM](https://github.com/tonybanters/oxwm) or both, plus the CachyOS kernel, from a graphical window. Almost everything is downloaded ready-made instead of compiled.
 
 ## Install
 
@@ -18,17 +18,19 @@ Needs a processor with AVX2 (Intel from 2013, AMD from 2015).
 
 ## Use
 
-| Keys | Action |
-|---|---|
-| Super + Q | Terminal |
-| Super + R | App launcher |
-| Super + E | Files |
-| Super + C | Close window |
-| Super + L | Lock |
-| Super + M | Log out |
-| Print | Copy a screenshot of an area |
+| Action | Hyprland | OXWM |
+|---|---|---|
+| Terminal | Super + Q | Super + Enter |
+| App launcher | Super + R | Super + D |
+| Close window | Super + C | Super + Q |
+| Lock | Super + L | Super + Shift + L |
+| Log out | Super + M | Super + Shift + Q |
+| Copy a screenshot of an area | Print | Super + S |
+| Files | Super + E | type `thunar` in the launcher |
+| Show all keys | | Super + Shift + / |
+| Settings | `~/.config/hypr/hyprland.lua` | `~/.config/oxwm/config.lua` |
 
-Settings are in `~/.config/hypr/hyprland.lua`.
+If you installed both, press F3 on the login screen to switch. It remembers your choice.
 
 ## Update, and undo an update
 
@@ -48,6 +50,7 @@ Your files in `/home` are not part of snapshots, so undoing an update never remo
 
 - **Gentoo stable**: almost everything, prebuilt for modern processors (x86-64-v3) by Gentoo.
 - **[hyproverlay](https://codeberg.org/hyproverlay/hyproverlay)**: Hyprland, which Gentoo no longer packages itself.
+- **[GURU](https://github.com/gentoo/guru)**: OXWM only. Everything else in this community repository is blocked.
 - **[CachyOS-kernels](https://github.com/Szowisz/CachyOS-kernels)**: the CachyOS kernel and its performance settings.
 - **This repository's `binhost` release**: prebuilt copies of what Gentoo does not prebuild. GitHub Actions refreshes it daily. If a package is missing there, it is compiled on your computer instead.
 

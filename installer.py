@@ -15,6 +15,7 @@ from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 KERNELS = [("CachyOS (fastest)", "cachyos"), ("Gentoo", "gentoo")]
+DESKTOPS = [("Hyprland (Wayland)", "hyprland"), ("OXWM (X11)", "oxwm"), ("Both, choose at login", "both")]
 MODES = [("Erase the whole disk", "erase"), ("Install next to other systems, in free space", "free")]
 LANGUAGES = [
     ("English (US)", "en_US"), ("English (UK)", "en_GB"), ("Deutsch", "de_DE"), ("Español", "es_ES"),
@@ -135,7 +136,9 @@ class Window(Adw.ApplicationWindow):
         self.timezone = self.combo(region, "Timezone", [(z.replace("_", " "), z) for z in zones],
                                    "America/New_York", search=True)
 
-        self.kernel = self.combo(group("System"), "Kernel", KERNELS)
+        system = group("System")
+        self.desktop = self.combo(system, "Desktop", DESKTOPS)
+        self.kernel = self.combo(system, "Kernel", KERNELS)
 
         button = Gtk.Button(label="Install", halign=Gtk.Align.CENTER, css_classes=["suggested-action", "pill"])
         button.connect("clicked", self.confirm)
@@ -179,6 +182,7 @@ class Window(Adw.ApplicationWindow):
     def start(self):
         settings = {
             "DISK": self.disk.value(), "MODE": self.mode.value(), "KERNEL": self.kernel.value(),
+            "DESKTOP": self.desktop.value(),
             "USERNAME": self.username.get_text(), "HOST": self.host.get_text(),
             "TIMEZONE": self.timezone.value(), "LOCALE": self.language.value() + ".UTF-8",
             "XKB": self.keyboard.value(),

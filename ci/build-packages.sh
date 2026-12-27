@@ -14,11 +14,13 @@ emerge-webrsync --quiet
 emerge --quiet-build --oneshot dev-vcs/git
 emaint sync --repo hyproverlay
 emaint sync --repo CachyOS-kernels
+emaint sync --repo guru
 
 build --update --deep --newuse @world
-build @hypr-desktop || {
+desktop=(@desktop-base @desktop-hyprland @desktop-oxwm)
+build "${desktop[@]}" || {
 	# List every missing setting at once instead of one per run.
-	emerge --pretend --quiet --autounmask=y --autounmask-backtrack=y --backtrack=100 @hypr-desktop || true
+	emerge --pretend --quiet --autounmask=y --autounmask-backtrack=y --backtrack=100 "${desktop[@]}" || true
 	exit 1
 }
 # The newest kernel, and the long-term one for NVIDIA. Only packed, since a container cannot install a kernel.

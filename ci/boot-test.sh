@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 img=/mnt/disk.img
 truncate -s 60G "$img"
 DISK=$(losetup --find --show --partscan "$img")
-export DISK MODE=erase KERNEL=cachyos USERNAME=tester HOST=gentoo-test TIMEZONE=UTC LOCALE=en_US.UTF-8 XKB=us
+export DISK MODE=erase KERNEL=cachyos DESKTOP=both USERNAME=tester HOST=gentoo-test TIMEZONE=UTC LOCALE=en_US.UTF-8 XKB=us
 ./install.sh <<<'ci-password'
 
 # Test-only changes: log to the serial port, log in automatically and report.
@@ -39,8 +39,10 @@ wait_for() {
 	done
 	echo "The VM never reached: $1"
 }
-wait_for CI-SCREENSHOT
-echo 'screendump /tmp/screen.ppm' | socat - unix-connect:/tmp/monitor >/dev/null
+for desktop in hyprland oxwm; do
+	wait_for "CI-SCREENSHOT-$desktop"
+	echo "screendump /tmp/$desktop.ppm" | socat - unix-connect:/tmp/monitor >/dev/null
+done
 wait_for CI-RESULT
 kill %1; wait || true
 tr -d '\r' </tmp/serial.log | tail -n 250

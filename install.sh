@@ -1,5 +1,5 @@
 #!/bin/bash
-# Installs Gentoo with Hyprland. installer.py runs this as root with the settings in the
+# Installs Gentoo with Hyprland, OXWM or both. installer.py runs this as root with the settings in the
 # environment and the user's password on stdin. Lines starting with "==> " drive its progress bar.
 set -euo pipefail
 
@@ -14,6 +14,7 @@ die() { echo "ERROR: $*" >&2; exit 1; }
 check_settings() {
 	[[ $MODE == erase || $MODE == free ]] || die "MODE must be erase or free"
 	[[ $KERNEL == cachyos || $KERNEL == gentoo ]] || die "KERNEL must be cachyos or gentoo"
+	[[ $DESKTOP == hyprland || $DESKTOP == oxwm || $DESKTOP == both ]] || die "DESKTOP must be hyprland, oxwm or both"
 	[[ $USERNAME =~ ^[a-z][a-z0-9_-]{0,30}$ ]] || die "Invalid username: $USERNAME"
 	[[ $HOST =~ ^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$ ]] || die "Invalid computer name: $HOST"
 	[[ $XKB =~ ^[a-z]+$ ]] || die "Invalid keyboard layout: $XKB"
@@ -144,6 +145,7 @@ in_chroot() {
 	pkg --oneshot dev-vcs/git
 	emaint sync --repo hyproverlay
 	emaint sync --repo CachyOS-kernels
+	emaint sync --repo guru
 
 	detect_nvidia
 	if [[ $nvidia != none ]]; then
@@ -162,8 +164,11 @@ in_chroot() {
 	step "Updating the base system"
 	pkg --update --deep --newuse @world
 
-	step "Installing Hyprland and the desktop"
-	pkg @hypr-desktop
+	local sets=(@desktop-base)
+	if [[ $DESKTOP != oxwm ]]; then sets+=(@desktop-hyprland); fi
+	if [[ $DESKTOP != hyprland ]]; then sets+=(@desktop-oxwm); fi
+	step "Installing the desktop"
+	pkg "${sets[@]}"
 
 	step "Installing the boot menu"
 	cat >>/etc/default/grub <<-EOF
@@ -193,11 +198,23 @@ in_chroot() {
 	install -m440 /dev/stdin /etc/sudoers.d/wheel <<<'%wheel ALL=(ALL:ALL) ALL'
 	local config=/home/$USERNAME/.config
 	mkdir -p "$config"
-	cp -r "$files/hypr" "$files/waybar" "$config/"
-	sed -i "s/@XKB@/$XKB/" "$config/hypr/hyprland.lua"
-	cp /usr/share/hypr/{hyprlock,hypridle}.conf "$config/hypr/"
-	if [[ $nvidia != none && $other_gpu == no ]]; then
-		printf '%s\n' '' 'hl.env("LIBVA_DRIVER_NAME", "nvidia")' 'hl.env("__GLX_VENDOR_LIBRARY_NAME", "nvidia")' >>"$config/hypr/hyprland.lua"
+	local login=start-hyprland
+	if [[ $DESKTOP != oxwm ]]; then
+		cp -r "$files/hypr" "$files/waybar" "$config/"
+		sed -i "s/@XKB@/$XKB/" "$config/hypr/hyprland.lua"
+		cp /usr/share/hypr/{hyprlock,hypridle}.conf "$config/hypr/"
+		if [[ $nvidia != none && $other_gpu == no ]]; then
+			printf '%s\n' '' 'hl.env("LIBVA_DRIVER_NAME", "nvidia")' 'hl.env("__GLX_VENDOR_LIBRARY_NAME", "nvidia")' >>"$config/hypr/hyprland.lua"
+		fi
+	else
+		login="startx /usr/bin/oxwm"
+	fi
+	if [[ $DESKTOP != hyprland ]]; then
+		# OXWM's own default config, which matches the installed version, plus autostart and hardware keys.
+		mkdir -p "$config/oxwm"
+		cat /usr/share/oxwm/templates/config.lua "$files/oxwm-extra.lua" >"$config/oxwm/config.lua"
+		mkdir -p /etc/X11/xorg.conf.d
+		sed "s/@XKB@/$XKB/" "$files/00-keyboard.conf" >/etc/X11/xorg.conf.d/00-keyboard.conf
 	fi
 	chown -R "$USERNAME:" "$config"
 
@@ -206,7 +223,7 @@ in_chroot() {
 		vt = 1
 
 		[default_session]
-		command = "tuigreet --time --remember --asterisks --cmd start-hyprland"
+		command = "tuigreet --time --remember --remember-session --asterisks --sessions /usr/share/wayland-sessions --xsessions /usr/share/xsessions --cmd '$login'"
 		user = "greetd"
 	EOF
 	install -d -o greetd -g greetd /var/cache/tuigreet
@@ -231,7 +248,7 @@ main() {
 	step "Downloading the Gentoo base system"
 	unpack_base
 	arch-chroot "$mnt" env USERNAME="$USERNAME" HOST="$HOST" TIMEZONE="$TIMEZONE" LOCALE="$LOCALE" XKB="$XKB" \
-		KERNEL="$KERNEL" bash /root/installer/install.sh --chroot
+		KERNEL="$KERNEL" DESKTOP="$DESKTOP" bash /root/installer/install.sh --chroot
 	# Set last and already hashed, so the password itself is never on disk or in a process list.
 	arch-chroot "$mnt" chpasswd --encrypted <<<"$USERNAME:$hash"
 	rm "$mnt/etc/resolv.conf" # NetworkManager writes its own

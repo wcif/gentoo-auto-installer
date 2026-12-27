@@ -1,6 +1,7 @@
 #!/bin/bash
 # Runs at every boot of the test VM and prints to the serial port. First boot: check the desktop, take a
-# snapshot, change the system and boot the snapshot. Second: roll back. Third: check that the change is gone.
+# snapshot, change the system and boot the snapshot. Second: roll back. Third: check that the change is gone,
+# then switch the automatic login to OXWM. Fourth: check OXWM.
 # State lives in /home because that is not part of snapshots.
 check() { if "${@:2}" >/dev/null 2>&1; then echo "ok: $1"; else echo "FAIL: $1"; touch /home/ci-failed; fi; }
 end() { if [[ -e /home/ci-failed ]]; then echo "CI-RESULT: fail"; else echo "CI-RESULT: pass"; fi; exit; }
@@ -19,7 +20,7 @@ case $boot in
 	check "Hyprland accepts its config" runuser -u tester -- env XDG_RUNTIME_DIR=/tmp Hyprland --verify-config -c /home/tester/.config/hypr/hyprland.lua
 	check "Hyprland is running" pgrep -x Hyprland
 	check "status bar is running" pgrep -x waybar
-	echo "CI-SCREENSHOT"
+	echo "CI-SCREENSHOT-hyprland"
 	sleep 5
 	echo "--- failed services"; systemctl --failed --no-legend
 	echo "--- packages compiled during the install"
@@ -41,6 +42,17 @@ case $boot in
 3)
 	check "back on the normal system" test "$root" = /@
 	check "rollback removed the change" test ! -e /etc/bad-update
+	sed -i 's|^command = "start-hyprland"|command = "startx /usr/bin/oxwm"|' /etc/greetd/config.toml
+	reboot
+	;;
+4)
+	sleep 30
+	check "OXWM accepts its config" runuser -u tester -- oxwm --validate /home/tester/.config/oxwm/config.lua
+	check "OXWM is running" pgrep -x oxwm
+	check "OXWM started its helper apps" pgrep -x dunst
+	[[ ! -e /home/ci-failed ]] || journalctl -b --no-pager -u greetd | tail -n 40
+	echo "CI-SCREENSHOT-oxwm"
+	sleep 5
 	end
 	;;
 *) end ;;

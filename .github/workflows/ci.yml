@@ -66,11 +66,11 @@ jobs:
           docker run --rm gentoo/stage3:amd64-desktop-systemd cat /usr/share/openpgp-keys/gentoo-release.asc | sudo tee /usr/share/openpgp-keys/gentoo-release.asc >/dev/null
       - name: Install and boot
         run: sudo ci/boot-test.sh
-      - name: Convert screenshot
+      - name: Convert screenshots
         if: always()
-        run: convert /tmp/screen.ppm screen.png
+        run: mogrify -format png -path . /tmp/*.ppm
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: screenshot
-          path: screen.png
+          name: screenshots
+          path: "*.png"
