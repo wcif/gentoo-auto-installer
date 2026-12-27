@@ -233,7 +233,8 @@ in_chroot() {
 		user = "greetd"
 	EOF
 	install -d -o greetd -g greetd /var/cache/tuigreet
-	systemctl enable greetd NetworkManager bluetooth power-profiles-daemon ananicy-cpp systemd-timesyncd fstrim.timer
+	# systemd points /etc/resolv.conf at systemd-resolved at every boot, so without it nothing resolves.
+	systemctl enable greetd NetworkManager systemd-resolved bluetooth power-profiles-daemon ananicy-cpp systemd-timesyncd fstrim.timer
 	systemctl --global enable pipewire.socket pipewire-pulse.socket wireplumber.service
 	systemctl set-default graphical.target
 }
@@ -260,7 +261,7 @@ main() {
 		KERNEL="$KERNEL" DESKTOP="$DESKTOP" bash /var/db/repos/gentoo-auto-installer/install.sh --chroot
 	# Set last and already hashed, so the password itself is never on disk or in a process list.
 	arch-chroot "$mnt" chpasswd --encrypted <<<"$USERNAME:$hash"
-	rm "$mnt/etc/resolv.conf" # NetworkManager writes its own
+	ln -sf ../run/systemd/resolve/stub-resolv.conf "$mnt/etc/resolv.conf"
 	sync
 	step "Done"
 }

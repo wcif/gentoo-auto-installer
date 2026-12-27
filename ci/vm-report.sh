@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs at every boot of the test VM and prints to the second serial port. First boot: check the desktop, take a
 # snapshot, change the system and boot the snapshot. Second: roll back. Third: check that the change is gone,
-# then switch the automatic login to OXWM. Fourth: check OXWM.
+# run a real update and switch the automatic login to OXWM. Fourth: check OXWM, on the updated system.
 # State lives in /home because that is not part of snapshots.
 check() { if "${@:2}" >/dev/null 2>&1; then echo "ok: $1"; else echo "FAIL: $1"; touch /home/ci-failed; fi; }
 end() { if [[ -e /home/ci-failed ]]; then echo "CI-RESULT: fail"; else echo "CI-RESULT: pass"; fi; exit; }
@@ -17,6 +17,7 @@ case $boot in
 	check "CachyOS kernel is running" grep cachyos /proc/version
 	for unit in greetd NetworkManager ananicy-cpp; do check "$unit is running" systemctl is-active "$unit"; done
 	check "network works" curl -fsS https://distfiles.gentoo.org
+	[[ ! -e /home/ci-failed ]] || { ls -l /etc/resolv.conf; ip -brief addr; resolvectl status; }
 	check "Hyprland accepts its config" runuser -u tester -- env XDG_RUNTIME_DIR=/tmp Hyprland --verify-config -c /home/tester/.config/hypr/hyprland.lua
 	check "Hyprland is running" pgrep -x Hyprland
 	check "status bar is running" pgrep -x waybar
@@ -44,6 +45,9 @@ case $boot in
 3)
 	check "back on the normal system" test "$root" = /@
 	check "rollback removed the change" test ! -e /etc/bad-update
+	yes | script -qec gentoo-update /dev/null >/home/ci-update.log 2>&1 || { touch /home/ci-failed; echo "FAIL: gentoo-update"; }
+	tr -d '\r' </home/ci-update.log | grep -v '^>>> Jobs' | tail -n 60
+	check "gentoo-update took a snapshot" compgen -G "/.snapshots/20*"
 	sed -i 's|^command = "start-hyprland"|command = "startx /usr/bin/oxwm"|' /etc/greetd/config.toml
 	reboot
 	;;

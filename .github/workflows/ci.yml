@@ -70,7 +70,9 @@ jobs:
         run: sudo ci/boot-test.sh
       - name: Convert screenshots
         if: always()
-        run: mogrify -format png -path . /tmp/*.ppm
+        run: |
+          mogrify -format png -path . /tmp/*.ppm
+          for shot in *.png; do echo "SCREENSHOT $shot $(convert "$shot" -resize 900 -quality 60 jpg:- | base64 -w0)"; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
