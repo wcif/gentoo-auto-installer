@@ -101,6 +101,9 @@ unpack_base() {
 	tar -xpf "$mnt/stage3.tar.xz" --xattrs-include='*.*' --numeric-owner -C "$mnt"
 	rm "$mnt"/stage3.{tar.xz,asc}
 	echo "$fstab" >"$mnt/etc/fstab"
+	# arch-chroot only shares the live system's DNS settings if this file exists.
+	rm -f "$mnt/etc/resolv.conf"
+	cp -L /etc/resolv.conf "$mnt/etc/resolv.conf"
 	cp -r "$here/portage/." "$mnt/etc/portage/"
 	mkdir -p "$mnt/root/installer"
 	cp -r "$here/install.sh" "$here/files" "$mnt/root/installer/"
@@ -231,6 +234,7 @@ main() {
 		KERNEL="$KERNEL" bash /root/installer/install.sh --chroot
 	# Set last and already hashed, so the password itself is never on disk or in a process list.
 	arch-chroot "$mnt" chpasswd --encrypted <<<"$USERNAME:$hash"
+	rm "$mnt/etc/resolv.conf" # NetworkManager writes its own
 	sync
 	step "Done"
 }
