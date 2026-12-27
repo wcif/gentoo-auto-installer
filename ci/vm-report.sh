@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs at every boot of the test VM and prints to the serial port. First boot: check the desktop, take a
+# Runs at every boot of the test VM and prints to the second serial port. First boot: check the desktop, take a
 # snapshot, change the system and boot the snapshot. Second: roll back. Third: check that the change is gone,
 # then switch the automatic login to OXWM. Fourth: check OXWM.
 # State lives in /home because that is not part of snapshots.
@@ -30,7 +30,9 @@ case $boot in
 	btrfs subvolume snapshot / /.snapshots/ci
 	touch /etc/bad-update
 	grub-mkconfig -o /boot/grub/grub.cfg
+	grep -A7 '^submenu .Undo an update' /boot/grub/grub.cfg
 	grub-reboot 'Undo an update>0'
+	grub-editenv list
 	reboot
 	;;
 2)

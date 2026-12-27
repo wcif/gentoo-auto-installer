@@ -8,7 +8,7 @@ DISK=$(losetup --find --show --partscan "$img")
 export DISK MODE=erase KERNEL=cachyos DESKTOP=both USERNAME=tester HOST=gentoo-test TIMEZONE=UTC LOCALE=en_US.UTF-8 XKB=us
 ./install.sh <<<'ci-password'
 
-# Test-only changes: log to the serial port, log in automatically and report.
+# Test-only changes: log to the first serial port, report on the second (a login prompt owns the first), log in automatically and report.
 root=$(lsblk -nrpo NAME,PARTLABEL "$DISK" | awk '$2 == "gentoo-root" {print $1}')
 mkdir -p /mnt/test
 mount -o subvol=@ "$root" /mnt/test
@@ -19,7 +19,7 @@ cat >/mnt/test/etc/systemd/system/ci-report.service <<-EOF
 	[Service]
 	ExecStart=/usr/local/bin/ci-report
 	StandardOutput=tty
-	TTYPath=/dev/ttyS0
+	TTYPath=/dev/ttyS1
 	[Install]
 	WantedBy=multi-user.target
 EOF
@@ -31,10 +31,11 @@ cp /usr/share/OVMF/OVMF_VARS_4M.fd /tmp/vars.fd
 qemu-system-x86_64 -enable-kvm -cpu host -smp 4 -m 6G -vga none -device virtio-vga -display none \
 	-drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/vars.fd \
 	-drive file="$img",format=raw,if=virtio -nic user,model=virtio \
-	-serial file:/tmp/serial.log -monitor unix:/tmp/monitor,server,nowait &
+	-serial file:/tmp/console.log -serial file:/tmp/report.log -monitor unix:/tmp/monitor,server,nowait &
+touch /tmp/report.log
 wait_for() {
 	for _ in {1..60}; do
-		if grep -q "$1" /tmp/serial.log; then return; fi
+		if grep -qE "$1|CI-RESULT" /tmp/report.log; then return; fi
 		sleep 5
 	done
 	echo "The VM never reached: $1"
@@ -45,5 +46,6 @@ for desktop in hyprland oxwm; do
 done
 wait_for CI-RESULT
 kill %1; wait || true
-tr -d '\r' </tmp/serial.log | tail -n 250
-grep -q 'CI-RESULT: pass' /tmp/serial.log
+echo '--- console'; tr -d '\r' </tmp/console.log | tail -n 60
+echo '--- report'; tr -d '\r' </tmp/report.log
+grep -q 'CI-RESULT: pass' /tmp/report.log
