@@ -1,0 +1,241 @@
+#!/bin/bash
+# Installs Gentoo with Hyprland. installer.py runs this as root with the settings in the
+# environment and the user's password on stdin. Lines starting with "==> " drive its progress bar.
+set -euo pipefail
+
+here=$(dirname "$(realpath "$0")")
+mnt=/mnt/gentoo
+mirror=https://distfiles.gentoo.org/releases/amd64/autobuilds
+min_gib=40
+
+step() { echo "==> $*"; }
+die() { echo "ERROR: $*" >&2; exit 1; }
+
+check_settings() {
+	[[ $MODE == erase || $MODE == free ]] || die "MODE must be erase or free"
+	[[ $KERNEL == cachyos || $KERNEL == gentoo ]] || die "KERNEL must be cachyos or gentoo"
+	[[ $USERNAME =~ ^[a-z][a-z0-9_-]{0,30}$ ]] || die "Invalid username: $USERNAME"
+	[[ $HOST =~ ^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$ ]] || die "Invalid computer name: $HOST"
+	[[ $XKB =~ ^[a-z]+$ ]] || die "Invalid keyboard layout: $XKB"
+	[[ $LOCALE =~ ^[A-Za-z_@]+\.UTF-8$ ]] || die "Invalid language: $LOCALE"
+	[[ $TIMEZONE =~ ^[A-Za-z0-9_/+-]+$ && -f /usr/share/zoneinfo/$TIMEZONE ]] || die "Unknown timezone: $TIMEZONE"
+}
+
+# Creates the EFI and root partitions in the largest free area of $DISK and never touches an
+# existing partition. In erase mode the partition table is cleared first, so that area is the whole disk.
+partition() {
+	[[ -b $DISK ]] || die "$DISK is not a disk"
+	[[ -z $(lsblk -nro MOUNTPOINTS "$DISK" | tr -d '[:space:]') ]] || die "$DISK is in use. Unmount it first."
+	if lsblk -nro TYPE "$DISK" | grep -qvE '^(disk|part|loop)$'; then
+		die "$DISK has an unlocked encrypted, LVM or RAID volume. Close it first."
+	fi
+
+	if [[ $MODE == erase ]]; then
+		wipefs --all --force "$DISK"
+		sgdisk --clear "$DISK"
+	elif [[ $(blkid -p -s PTTYPE -o value "$DISK") != gpt ]]; then
+		die "$DISK does not use a GPT partition table, so installing alongside is not possible"
+	fi
+
+	local sector first last align start efi_end
+	sector=$(blockdev --getss "$DISK")
+	first=$(sgdisk --first-in-largest "$DISK" | tail -n1)
+	last=$(sgdisk --end-of-largest "$DISK" | tail -n1)
+	(((last - first) * sector >= min_gib * 1024 ** 3)) ||
+		die "The largest free area on $DISK is $(((last - first) * sector / 1024 ** 3)) GiB; $min_gib GiB is needed. Shrink a partition first."
+	align=$((1024 ** 2 / sector))
+	start=$(((first + align - 1) / align * align))
+	efi_end=$((start + 1024 ** 3 / sector - 1))
+
+	efi_id=$(uuidgen) root_id=$(uuidgen)
+	sgdisk \
+		--new "0:$start:$efi_end" --typecode 0:ef00 --change-name 0:gentoo-efi --partition-guid "0:$efi_id" \
+		--new "0:$((efi_end + 1)):$last" --typecode 0:8304 --change-name 0:gentoo-root --partition-guid "0:$root_id" \
+		"$DISK"
+	partprobe "$DISK"
+	udevadm settle
+}
+
+format_and_mount() {
+	# Looked up by the IDs just generated, so an existing partition can never be formatted by mistake.
+	local efi=/dev/disk/by-partuuid/$efi_id root=/dev/disk/by-partuuid/$root_id opts=noatime,compress=zstd:1 sub
+	[[ -b $efi && -b $root ]] || die "The new partitions did not appear"
+	mkfs.vfat -F 32 -n GENTOO-EFI "$efi"
+	mkfs.btrfs --force --label gentoo "$root"
+
+	mkdir -p "$mnt"
+	mount "$root" "$mnt"
+	for sub in @ @home @snapshots @cache; do btrfs subvolume create "$mnt/$sub"; done
+	umount "$mnt"
+	mount -o "$opts,subvol=@" "$root" "$mnt"
+	mkdir -p "$mnt"/{home,.snapshots,var/cache,efi}
+	mount -o "$opts,subvol=@home" "$root" "$mnt/home"
+	mount -o "$opts,subvol=@snapshots" "$root" "$mnt/.snapshots"
+	mount -o "$opts,subvol=@cache" "$root" "$mnt/var/cache"
+	mount -o umask=0077 "$efi" "$mnt/efi"
+
+	local root_fs efi_fs
+	root_fs=$(blkid -s UUID -o value "$root")
+	efi_fs=$(blkid -s UUID -o value "$efi")
+	mkdir -p "$mnt/etc"
+	# "/" has no subvol= on purpose: the boot menu decides, so a snapshot can boot as "/".
+	fstab="UUID=$root_fs / btrfs $opts 0 0
+UUID=$root_fs /home btrfs $opts,subvol=@home 0 0
+UUID=$root_fs /.snapshots btrfs $opts,subvol=@snapshots 0 0
+UUID=$root_fs /var/cache btrfs $opts,subvol=@cache 0 0
+UUID=$efi_fs /efi vfat umask=0077 0 2"
+}
+
+unpack_base() {
+	local path
+	path=$(curl -fsSL "$mirror/latest-stage3-amd64-desktop-systemd.txt" | awk '/^[0-9].*\.tar\.xz /{print $1}')
+	[[ -n $path ]] || die "Could not find the current Gentoo base system"
+	curl -fsSL --retry 3 -o "$mnt/stage3.tar.xz" "$mirror/$path"
+	curl -fsSL --retry 3 -o "$mnt/stage3.asc" "$mirror/$path.asc"
+
+	GNUPGHOME=$(mktemp -d)
+	export GNUPGHOME
+	gpg --quiet --import /usr/share/openpgp-keys/gentoo-release.asc
+	gpg --verify "$mnt/stage3.asc" "$mnt/stage3.tar.xz" || die "The base system failed its signature check"
+
+	tar -xpf "$mnt/stage3.tar.xz" --xattrs-include='*.*' --numeric-owner -C "$mnt"
+	rm "$mnt"/stage3.{tar.xz,asc}
+	echo "$fstab" >"$mnt/etc/fstab"
+	cp -r "$here/portage/." "$mnt/etc/portage/"
+	mkdir -p "$mnt/root/installer"
+	cp -r "$here/install.sh" "$here/files" "$mnt/root/installer/"
+}
+
+pkg() { emerge --quiet-build --jobs=4 --load-average="$(nproc)" "$@"; }
+
+# Sets nvidia=none|legacy|current. Device IDs rise with each generation: 0x1340 is the first
+# Maxwell (GTX 750/900), 0x1e00 the first Turing (RTX 20). Older than Maxwell uses the open nouveau driver.
+detect_nvidia() {
+	nvidia=none other_gpu=no
+	local dev id
+	for dev in "${PCI_ROOT:-/sys/bus/pci/devices}"/*; do
+		[[ $(<"$dev/class") == 0x03* ]] || continue
+		if [[ $(<"$dev/vendor") != 0x10de ]]; then other_gpu=yes; continue; fi
+		id=$(($(<"$dev/device")))
+		if ((id >= 0x1e00)); then nvidia=current; elif ((id >= 0x1340)); then nvidia=legacy; fi
+	done
+}
+
+in_chroot() {
+	set +u; source /etc/profile; set -u
+	local files=/root/installer/files
+
+	step "Setting language, time and keyboard"
+	ln -sf "../usr/share/zoneinfo/$TIMEZONE" /etc/localtime
+	echo "$LOCALE UTF-8" >>/etc/locale.gen
+	locale-gen
+	echo "LANG=$LOCALE" >/etc/locale.conf
+	# The console names some layouts differently; systemd ships the translation table.
+	echo "KEYMAP=$(awk -v x="$XKB" '$2 == x {print $1; found=1; exit} END {if (!found) print "us"}' /usr/share/systemd/kbd-model-map)" >/etc/vconsole.conf
+	echo "$HOST" >/etc/hostname
+	systemd-machine-id-setup
+
+	step "Downloading the package list"
+	getuto
+	emerge-webrsync --quiet
+	pkg --oneshot dev-vcs/git
+	emaint sync --repo hyproverlay
+	emaint sync --repo CachyOS-kernels
+
+	detect_nvidia
+	if [[ $nvidia != none ]]; then
+		echo 'x11-drivers/nvidia-drivers dist-kernel' >/etc/portage/package.use/nvidia
+		# NVIDIA's driver lags behind new kernels, so stay on the long-term CachyOS kernel.
+		printf '%s\n' '>=sys-kernel/cachyos-kernel-bin-6.19' '>=virtual/dist-kernel-6.19' >/etc/portage/package.mask/nvidia
+		if [[ $nvidia == legacy ]]; then
+			echo '>=x11-drivers/nvidia-drivers-581' >>/etc/portage/package.mask/nvidia
+		fi
+	fi
+	if [[ $KERNEL == gentoo ]]; then
+		rm /etc/portage/package.mask/cachyos-kernel
+		echo 'virtual/dist-kernel::CachyOS-kernels' >/etc/portage/package.mask/gentoo-kernel
+	fi
+
+	step "Updating the base system"
+	pkg --update --deep --newuse @world
+
+	step "Installing Hyprland and the desktop"
+	pkg @hypr-desktop
+
+	step "Installing the boot menu"
+	cat >>/etc/default/grub <<-EOF
+
+		# Added by the installer
+		GRUB_TIMEOUT=3
+		GRUB_DISABLE_OS_PROBER=false
+		GRUB_CMDLINE_LINUX_DEFAULT="quiet nowatchdog zswap.enabled=0$([[ $nvidia != none ]] && echo ' nvidia-drm.modeset=1')"
+	EOF
+	install -m755 "$files/41_snapshots" /etc/grub.d/41_snapshots
+	install -m755 "$files/gentoo-update" /usr/local/bin/gentoo-update
+	grub-install --target=x86_64-efi --efi-directory=/efi --removable
+	if [[ -d /sys/firmware/efi/efivars ]]; then
+		grub-install --target=x86_64-efi --efi-directory=/efi --bootloader-id=Gentoo
+	fi
+
+	step "Installing the $KERNEL kernel"
+	if [[ $KERNEL == cachyos ]]; then pkg sys-kernel/cachyos-kernel-bin; else pkg sys-kernel/gentoo-kernel-bin; fi
+	if [[ $nvidia != none ]]; then
+		step "Building the NVIDIA driver"
+		pkg x11-drivers/nvidia-drivers
+	fi
+	grub-mkconfig -o /boot/grub/grub.cfg
+
+	step "Creating your account"
+	useradd --create-home --groups wheel,video,audio,input "$USERNAME"
+	install -m440 /dev/stdin /etc/sudoers.d/wheel <<<'%wheel ALL=(ALL:ALL) ALL'
+	local config=/home/$USERNAME/.config
+	mkdir -p "$config"
+	cp -r "$files/hypr" "$files/waybar" "$config/"
+	sed -i "s/@XKB@/$XKB/" "$config/hypr/hyprland.lua"
+	cp /usr/share/hypr/{hyprlock,hypridle}.conf "$config/hypr/"
+	if [[ $nvidia != none && $other_gpu == no ]]; then
+		printf '%s\n' '' 'hl.env("LIBVA_DRIVER_NAME", "nvidia")' 'hl.env("__GLX_VENDOR_LIBRARY_NAME", "nvidia")' >>"$config/hypr/hyprland.lua"
+	fi
+	chown -R "$USERNAME:" "$config"
+
+	cat >/etc/greetd/config.toml <<-EOF
+		[terminal]
+		vt = 1
+
+		[default_session]
+		command = "tuigreet --time --remember --asterisks --cmd start-hyprland"
+		user = "greetd"
+	EOF
+	install -d -o greetd -g greetd /var/cache/tuigreet
+	systemctl enable greetd NetworkManager bluetooth power-profiles-daemon ananicy-cpp systemd-timesyncd fstrim.timer
+	systemctl --global enable pipewire.socket pipewire-pulse.socket wireplumber.service
+	systemctl set-default graphical.target
+	rm -r /root/installer
+}
+
+main() {
+	((EUID == 0)) || die "Run this as root"
+	check_settings
+	local password hash
+	IFS= read -r password
+	[[ -n $password ]] || die "The password is empty"
+	hash=$(openssl passwd -6 -stdin <<<"$password")
+
+	step "Preparing the disk"
+	partition
+	trap 'umount -R "$mnt" 2>/dev/null || true' EXIT
+	format_and_mount
+	step "Downloading the Gentoo base system"
+	unpack_base
+	arch-chroot "$mnt" env USERNAME="$USERNAME" HOST="$HOST" TIMEZONE="$TIMEZONE" LOCALE="$LOCALE" XKB="$XKB" \
+		KERNEL="$KERNEL" bash /root/installer/install.sh --chroot
+	# Set last and already hashed, so the password itself is never on disk or in a process list.
+	arch-chroot "$mnt" chpasswd --encrypted <<<"$USERNAME:$hash"
+	sync
+	step "Done"
+}
+
+# Sourcing the file only loads the functions, which is how ci/test-partition.sh tests them.
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+	if [[ ${1:-} == --chroot ]]; then in_chroot; else main; fi
+fi

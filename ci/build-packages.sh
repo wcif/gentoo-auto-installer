@@ -1,0 +1,25 @@
+#!/bin/bash
+# Runs inside the gentoo/stage3:desktop-systemd container. Compiles what Gentoo does not prebuild,
+# with the same settings the installer uses, into /var/cache/binpkgs.
+set -euo pipefail
+# Index whatever finished, so one failing package does not throw away hours of the others.
+trap 'emaint --fix binhost' EXIT
+
+cp -r /repo/portage/. /etc/portage/
+rm /etc/portage/binrepos.conf/hypr.conf # already unpacked into /var/cache/binpkgs
+build() { emerge --quiet-build --buildpkg --jobs=2 --keep-going "$@"; }
+
+getuto
+emerge-webrsync --quiet
+emerge --quiet-build --oneshot dev-vcs/git
+emaint sync --repo hyproverlay
+emaint sync --repo CachyOS-kernels
+
+build --update --deep --newuse @world
+build @hypr-desktop
+# The newest kernel, and the long-term one for NVIDIA. Only packed, since a container cannot install a kernel.
+for kernel in sys-kernel/cachyos-kernel-bin '<sys-kernel/cachyos-kernel-bin-6.19'; do
+	emerge --quiet-build --onlydeps --onlydeps-with-rdeps=n "$kernel"
+	emerge --quiet-build --buildpkgonly --usepkg --nodeps "$kernel"
+done
+eclean-pkg

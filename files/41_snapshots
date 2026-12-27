@@ -1,0 +1,23 @@
+#!/bin/bash
+# Boot menu entries for the snapshots taken by gentoo-update. The kernel is part of each snapshot.
+set -euo pipefail
+uuid=$(findmnt -no UUID /)
+source /etc/default/grub
+
+entries=$(
+	for snap in $(printf '%s\n' /.snapshots/* | sort -r); do
+		kernel=$(printf '%s\n' "$snap"/boot/vmlinuz-* | sort -V | tail -n1)
+		[[ -f $kernel ]] || continue
+		name=${snap##*/} version=${kernel##*/vmlinuz-}
+		dir=/@snapshots/$name/boot
+		cat <<-EOF
+			menuentry "Gentoo as it was before the update on $name" {
+				insmod btrfs
+				search --no-floppy --fs-uuid --set=root $uuid
+				linux $dir/vmlinuz-$version root=UUID=$uuid rootflags=subvol=@snapshots/$name rw ${GRUB_CMDLINE_LINUX_DEFAULT:-}
+				initrd $dir/initramfs-$version.img
+			}
+		EOF
+	done
+)
+[[ -z $entries ]] || printf 'submenu "Undo an update" {\n%s\n}\n' "$entries"

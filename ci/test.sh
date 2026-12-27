@@ -1,0 +1,73 @@
+#!/bin/bash
+# Tests the parts of install.sh that could destroy data or pick the wrong driver. Needs root for loop devices.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+source ./install.sh
+# The kernel's view of the partitions does not matter here, only what is on the disk.
+partprobe() { :; }
+udevadm() { :; }
+
+tmp=$(mktemp -d)
+trap 'losetup -j "$tmp/disk" -O NAME -n | xargs -r losetup -d; rm -r "$tmp"' EXIT
+fail() { echo "FAIL: $*" >&2; exit 1; }
+new_disk() {
+	losetup -j "$tmp/disk" -O NAME -n | xargs -r losetup -d
+	rm -f "$tmp/disk"; truncate -s "$1" "$tmp/disk"
+	DISK=$(losetup --find --show "$tmp/disk")
+}
+# Runs in a subshell because die exits.
+attempt() { (partition) >"$tmp/log" 2>&1; }
+table() { sgdisk -p "$DISK" | grep -E '^ +[0-9]'; }
+sum() { dd if="$DISK" bs=1M skip="$1" count="$2" status=none | sha256sum; }
+
+# Layout: 1 MiB..10 GiB used, 60 GiB free, 10 GiB used, 30 GiB free at the end.
+dual_boot_disk() {
+	new_disk 110G
+	sgdisk -n 1:0:+10G -c 1:windows -n 2:71G:+10G -c 2:nixos "$DISK" >/dev/null
+	dd if=/dev/urandom of="$DISK" bs=1M seek=5 count=20 conv=notrunc status=none
+	dd if=/dev/urandom of="$DISK" bs=1M seek=$((71 * 1024)) count=20 conv=notrunc status=none
+}
+
+dual_boot_disk; MODE=free
+before=$(table) data="$(sum 1 30) $(sum $((71 * 1024)) 30)"
+attempt || { cat "$tmp/log"; fail "free mode did not work"; }
+[[ $(table | head -n2) == "$before" ]] || fail "free mode changed existing partitions"
+[[ "$(sum 1 30) $(sum $((71 * 1024)) 30)" == "$data" ]] || fail "free mode changed existing data"
+[[ $(table | wc -l) == 4 ]] || fail "free mode should add exactly two partitions"
+read -r _ start _ < <(table | sed -n 3p); read -r _ _ end _ < <(table | sed -n 4p)
+((start > 10 * 2097152 && end < 71 * 2097152)) || fail "new partitions are outside the largest free area"
+sgdisk -v "$DISK" | grep -q 'No problems found' || fail "free mode left a damaged partition table"
+echo "ok: installs in free space, existing partitions untouched"
+
+before=$(table)
+if attempt; then fail "installed into too little space"; fi
+[[ $(table) == "$before" ]] || fail "a refused install changed the disk"
+echo "ok: refuses when there is too little free space"
+
+new_disk 100G; echo 'type=83' | sfdisk -q "$DISK"
+if attempt; then fail "accepted a non-GPT disk in free mode"; fi
+echo "ok: refuses to install alongside on a non-GPT disk"
+
+dual_boot_disk; MODE=erase
+attempt || { cat "$tmp/log"; fail "erase mode did not work"; }
+[[ $(table | wc -l) == 2 ]] || fail "erase mode should leave exactly two partitions"
+echo "ok: erase uses the whole disk"
+
+new_disk 60G; mkfs.ext4 -q "$DISK"; mkdir "$tmp/m"; mount "$DISK" "$tmp/m"
+if attempt; then umount "$tmp/m"; fail "erased a mounted disk"; fi
+umount "$tmp/m"
+echo "ok: refuses a disk that is in use"
+
+PCI_ROOT=$tmp/pci
+gpu() { # expected-driver expected-other vendor:device...
+	local want="$1 $2" i=0 g; shift 2; rm -rf "$PCI_ROOT"
+	for g; do mkdir -p "$PCI_ROOT/$((++i))"; echo 0x030000 >"$PCI_ROOT/$i/class"; echo "0x${g%:*}" >"$PCI_ROOT/$i/vendor"; echo "0x${g#*:}" >"$PCI_ROOT/$i/device"; done
+	detect_nvidia
+	[[ "$nvidia $other_gpu" == "$want" ]] || fail "GPUs $*: got $nvidia $other_gpu, wanted $want"
+}
+gpu none yes 1002:1636        # ThinkPad L14 Gen 1 AMD (Renoir)
+gpu legacy no 10de:1b81       # GTX 1070
+gpu current no 10de:2684      # RTX 4090
+gpu none no 10de:1187         # GTX 760, too old for a supported driver
+gpu legacy yes 1002:1636 10de:1b81
+echo "ok: picks the right NVIDIA driver"
