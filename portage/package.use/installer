@@ -1,0 +1,5 @@
+sys-kernel/installkernel dracut grub
+media-libs/mesa vulkan
+media-video/pipewire sound-server
+app-admin/cachyos-settings zram
+app-admin/ananicy-cpp systemd

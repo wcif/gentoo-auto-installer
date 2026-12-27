@@ -1,0 +1,6 @@
+# Only these come from the testing branch. Everything else stays on stable Gentoo.
+*/*::hyproverlay ~amd64
+sys-kernel/cachyos-kernel-bin::CachyOS-kernels ~amd64
+virtual/dist-kernel::CachyOS-kernels ~amd64
+app-admin/cachyos-settings::CachyOS-kernels ~amd64
+app-admin/ananicy-cpp::CachyOS-kernels ~amd64

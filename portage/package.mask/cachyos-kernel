@@ -1,0 +1,6 @@
+# Without this, updates can swap the CachyOS kernel for a stock one, or compile one from source.
+sys-kernel/cachyos-kernel
+sys-kernel/gentoo-kernel
+sys-kernel/gentoo-kernel-bin
+sys-kernel/gentoo-kernel-modprep
+sys-kernel/vanilla-kernel
