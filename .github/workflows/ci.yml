@@ -72,7 +72,7 @@ jobs:
         if: always()
         run: |
           mogrify -format png -path . /tmp/*.ppm
-          for shot in *.png; do echo "SCREENSHOT $shot $(convert "$shot" -resize 900 -quality 60 jpg:- | base64 -w0)"; done
+          for shot in *.png; do echo "SCREENSHOT $shot $(convert "$shot" -quality 75 jpg:- | base64 -w0)"; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

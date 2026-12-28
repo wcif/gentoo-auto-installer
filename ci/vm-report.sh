@@ -23,6 +23,13 @@ case $boot in
 	check "status bar is running" pgrep -x waybar
 	echo "CI-SCREENSHOT-hyprland"
 	sleep 5
+	# Only for the screenshot: fastfetch is not part of the installed system.
+	emerge --oneshot --quiet --quiet-build app-misc/fastfetch
+	runuser -u tester -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus \
+		WAYLAND_DISPLAY=wayland-1 timeout 20 foot sh -c 'fastfetch; sleep 20' &
+	sleep 10
+	echo "CI-SCREENSHOT-fastfetch"
+	wait
 	echo "--- failed services"; systemctl --failed --no-legend
 	echo "--- packages compiled during the install"
 	grep -oP '(?<=Compiling/Merging \()[^)]+' /var/log/emerge.log | sort -u

@@ -40,7 +40,7 @@ wait_for() {
 	done
 	echo "The VM never reached: $1"
 }
-for desktop in hyprland steam oxwm; do
+for desktop in hyprland fastfetch steam oxwm; do
 	wait_for "CI-SCREENSHOT-$desktop"
 	echo "screendump /tmp/$desktop.ppm" | socat - unix-connect:/tmp/monitor >/dev/null
 done
