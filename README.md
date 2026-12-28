@@ -30,7 +30,7 @@ Needs a processor with AVX2 (Intel from 2013, AMD from 2015).
 | Show all keys | | Super + Shift + / |
 | Settings | `~/.config/hypr/hyprland.lua` | `~/.config/oxwm/config.lua` |
 
-To connect to Wi-Fi, use the network icon in the bar, or run `nmtui` in a terminal.
+For Wi-Fi, click the network part of Hyprland's bar. In OXWM, run `nmtui` in a terminal.
 
 If you installed both, press F3 on the login screen to switch. It remembers your choice.
 
@@ -40,7 +40,7 @@ Turn on **Gaming apps** in the installer to get Steam, CachyOS Proton, Lutris, H
 
 - **CachyOS Proton:** in Steam, open Settings, Compatibility, and pick **Proton-CachyOS** as the default.
 - **GameMode and the MangoHud overlay:** put this in a game's launch options: `gamemoderun mangohud %command%`
-- **Controllers:** Xbox and PlayStation controllers work by cable. For Bluetooth, use the Bluetooth icon in the bar.
+- **Controllers:** Xbox and PlayStation controllers work by cable. For Bluetooth, open Bluetooth Manager from the app launcher (in OXWM, type `blueman-manager`).
 
 ## Update, and undo an update
 
