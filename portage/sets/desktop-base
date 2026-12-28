@@ -20,6 +20,7 @@ media-fonts/jetbrains-mono
 app-admin/cachyos-settings
 app-admin/sudo
 app-editors/nano
+app-misc/fastfetch
 app-portage/gentoolkit
 dev-vcs/git
 sys-boot/grub
