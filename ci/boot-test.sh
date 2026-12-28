@@ -1,12 +1,18 @@
 #!/bin/bash
-# Installs onto a virtual disk with install.sh, boots it in a VM and checks what comes up.
+# boot-test.sh SHELL: installs onto a virtual disk with install.sh, boots it in a VM and checks what comes up.
+# Only the run with Noctalia installs the gaming apps, and only the others give root its own password.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-img=/mnt/disk.img
+img=/mnt/disk.img shell=$1
+if [[ $shell == noctalia ]]; then
+	GAMING=yes passwords=ci-password root_password=ci-password screenshots=(hyprland fastfetch internet steam oxwm)
+else
+	GAMING=no passwords=$'ci-password\nci-root' root_password=ci-root screenshots=(hyprland fastfetch internet oxwm)
+fi
 truncate -s 60G "$img"
 DISK=$(losetup --find --show --partscan "$img")
-export DISK MODE=erase KERNEL=cachyos DESKTOP=both GAMING=yes USERNAME=tester HOST=gentoo-test TIMEZONE=UTC LOCALE=en_US.UTF-8 XKB=us
-./install.sh <<<'ci-password'
+export DISK MODE=erase KERNEL=cachyos DESKTOP=both GAMING DESKTOP_SHELL="$shell" USERNAME=tester HOST=gentoo-test TIMEZONE=UTC LOCALE=en_US.UTF-8 XKB=us
+./install.sh <<<"$passwords"
 
 # Test-only changes: log to the first serial port, report on the second (a login prompt owns the first), log in automatically and report.
 root=$(lsblk -nrpo NAME,PARTLABEL "$DISK" | awk '$2 == "gentoo-root" {print $1}')
@@ -15,6 +21,8 @@ mount -o subvol=@ "$root" /mnt/test
 sed -i 's/ nowatchdog/ nowatchdog console=tty0 console=ttyS0/' /mnt/test/boot/grub/grub.cfg /mnt/test/etc/default/grub
 printf '\n[initial_session]\ncommand = "start-hyprland"\nuser = "tester"\n' >>/mnt/test/etc/greetd/config.toml
 install -m755 ci/vm-report.sh /mnt/test/usr/local/bin/ci-report
+echo "$shell" >/mnt/test/etc/ci-shell
+echo "$root_password" >/mnt/test/etc/ci-root-password
 cat >/mnt/test/etc/systemd/system/ci-report.service <<-EOF
 	[Service]
 	ExecStart=/usr/local/bin/ci-report
@@ -40,7 +48,7 @@ wait_for() {
 	done
 	echo "The VM never reached: $1"
 }
-for desktop in hyprland fastfetch steam oxwm; do
+for desktop in "${screenshots[@]}"; do
 	wait_for "CI-SCREENSHOT-$desktop"
 	echo "screendump /tmp/$desktop.ppm" | socat - unix-connect:/tmp/monitor >/dev/null
 done

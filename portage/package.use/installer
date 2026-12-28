@@ -10,3 +10,7 @@ media-libs/libvpx postproc
 dev-libs/libdbusmenu gtk3
 # Without it, the Wi-Fi menu has no icon in Hyprland's bar.
 gnome-extra/nm-applet appindicator
+# What DarkShadowShell needs. Quickshell's crash handler does not build on Gentoo, and the shell does not use it.
+gui-apps/quickshell wayland layer-shell session-lock screencopy toplevel-management hyprland -i3 sockets jemalloc tray pipewire mpris pam policykit upower notifications bluetooth networkmanager -crash-handler
+dev-qt/qtmultimedia qml ffmpeg
+media-sound/cava pipewire

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Installs Gentoo with Hyprland, OXWM or both. installer.py runs this as root with the settings in the
-# environment and the user's password on stdin. Lines starting with "==> " drive its progress bar.
+# environment and the passwords on stdin (the user's, then root's; without a second line root gets the same). Lines starting with "==> " drive its progress bar.
 set -euo pipefail
 
 here=$(dirname "$(realpath "${BASH_SOURCE[0]}")")
@@ -16,6 +16,8 @@ check_settings() {
 	[[ $MODE == erase || $MODE == free ]] || die "MODE must be erase or free"
 	[[ $KERNEL == cachyos || $KERNEL == gentoo ]] || die "KERNEL must be cachyos or gentoo"
 	[[ $DESKTOP == hyprland || $DESKTOP == oxwm || $DESKTOP == both ]] || die "DESKTOP must be hyprland, oxwm or both"
+	[[ $DESKTOP_SHELL == noctalia || $DESKTOP_SHELL == darkshadow || $DESKTOP_SHELL == waybar ]] ||
+		die "DESKTOP_SHELL must be noctalia, darkshadow or waybar"
 	[[ $GAMING == yes || $GAMING == no ]] || die "GAMING must be yes or no"
 	[[ $USERNAME =~ ^[a-z][a-z0-9_-]{0,30}$ ]] || die "Invalid username: $USERNAME"
 	[[ $HOST =~ ^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$ ]] || die "Invalid computer name: $HOST"
@@ -29,6 +31,12 @@ check_settings() {
 fetch_overlays() {
 	curl -fsSL --retry 5 --retry-connrefused "$release/repos.tar.gz" | tar -xz -C "$1" ||
 		die "Could not download the package recipes. Your disk was not changed. Check the connection and try again."
+}
+
+# DarkShadowShell has no Gentoo package: it lives in the home folder and updates itself from its own Settings.
+fetch_darkshadow() {
+	git clone --quiet --depth 1 https://github.com/shadowww-dev/DarkShadowShell.git "$1" ||
+		die "Could not download DarkShadowShell. Your disk was not changed. Check the connection and try again."
 }
 
 # Creates the EFI and root partitions in the largest free area of $DISK and never touches an
@@ -119,6 +127,7 @@ unpack_base() {
 	cp -r "$overlays/." "$mnt/var/db/repos/"
 	# This repository is one too (OXWM), and updates keep it in sync with GitHub.
 	cp -r "$here" "$mnt/var/db/repos/gentoo-auto-installer"
+	if [[ -d $darkshadow ]]; then cp -r "$darkshadow" "$mnt/var/tmp/darkshadowshell"; fi
 }
 
 pkg() { emerge --quiet-build --jobs=4 --load-average="$(nproc)" "$@"; }
@@ -134,6 +143,19 @@ detect_nvidia() {
 		id=$(($(<"$dev/device")))
 		if ((id >= 0x1e00)); then nvidia=current; elif ((id >= 0x1340)); then nvidia=legacy; fi
 	done
+}
+
+# Runs DarkShadowShell's own installer as the user. It replaces our Hyprland settings, but keeps their keyboard layout.
+setup_darkshadow() {
+	local home=/home/$USERNAME
+	install -d -o "$USERNAME" -g "$USERNAME" "$home"/.local{,/share}
+	mv /var/tmp/darkshadowshell "$home/.local/share/"
+	chown -R "$USERNAME:" "$home/.local"
+	runuser -u "$USERNAME" -- env HOME="$home" USER="$USERNAME" SHELL=/bin/bash PATH="$home/.local/bin:$PATH" \
+		bash "$home/.local/share/darkshadowshell/install.sh" --yes --no-packages --wm=hyprland \
+		--skip=nautilus,calendar,mpvpaper </dev/null || true
+	# Its exit code says nothing useful, so look at the result.
+	grep -q rice- "$home/.config/hypr/hyprland.lua" || die "DarkShadowShell could not be set up"
 }
 
 in_chroot() {
@@ -172,7 +194,7 @@ in_chroot() {
 	pkg --update --deep --newuse @world
 
 	local sets=(@desktop-base)
-	if [[ $DESKTOP != oxwm ]]; then sets+=(@desktop-hyprland); fi
+	if [[ $DESKTOP != oxwm ]]; then sets+=(@desktop-hyprland "@shell-$DESKTOP_SHELL"); fi
 	if [[ $DESKTOP != hyprland ]]; then sets+=(@desktop-oxwm); fi
 	if [[ $GAMING == yes ]]; then sets+=(@gaming); fi
 	step "Installing the desktop"
@@ -204,15 +226,22 @@ in_chroot() {
 	step "Creating your account"
 	useradd --create-home --groups wheel,video,audio,input,plugdev "$USERNAME" # plugdev may set up Wi-Fi
 	install -D -m440 /dev/stdin /etc/sudoers.d/wheel <<<'%wheel ALL=(ALL:ALL) ALL'
-	# Password windows ask for root's password by default, and root has none.
+	# Password windows ask for root's password by default. This makes them take the user's own, like sudo.
 	install -D -m644 /dev/stdin /etc/polkit-1/rules.d/49-wheel.rules <<<'polkit.addAdminRule(function() { return ["unix-group:wheel"]; });'
 	local config=/home/$USERNAME/.config
 	mkdir -p "$config"
 	local login=start-hyprland
 	if [[ $DESKTOP != oxwm ]]; then
-		cp -r "$files/hypr" "$files/waybar" "$config/"
+		cp -r "$files/hypr" "$config/"
 		sed -i "s/@XKB@/$XKB/" "$config/hypr/hyprland.lua"
-		cp /usr/share/hypr/{hyprlock,hypridle}.conf "$config/hypr/"
+		case $DESKTOP_SHELL in
+			noctalia) cp -r "$files/noctalia" "$config/" ;;
+			waybar)
+				cp -r "$files/waybar" "$config/"
+				cp /usr/share/hypr/{hyprlock,hypridle}.conf "$config/hypr/"
+				;;
+		esac
+		if [[ $DESKTOP_SHELL != darkshadow ]]; then cp "$files/shell/$DESKTOP_SHELL.lua" "$config/hypr/shell.lua"; fi
 		if [[ $nvidia != none && $other_gpu == no ]]; then
 			printf '%s\n' '' 'hl.env("LIBVA_DRIVER_NAME", "nvidia")' 'hl.env("__GLX_VENDOR_LIBRARY_NAME", "nvidia")' >>"$config/hypr/hyprland.lua"
 		fi
@@ -227,6 +256,10 @@ in_chroot() {
 		sed "s/@XKB@/$XKB/" "$files/00-keyboard.conf" >/etc/X11/xorg.conf.d/00-keyboard.conf
 	fi
 	chown -R "$USERNAME:" "$config"
+	if [[ $DESKTOP != oxwm && $DESKTOP_SHELL == darkshadow ]]; then
+		step "Setting up DarkShadowShell"
+		setup_darkshadow
+	fi
 	if [[ $GAMING == yes ]]; then
 		install -m755 "$files/gaming-setup" /usr/local/bin/gaming-setup
 		install -m644 "$files/gaming-setup.service" /etc/systemd/system/gaming-setup.service
@@ -252,14 +285,18 @@ in_chroot() {
 main() {
 	((EUID == 0)) || die "Run this as root"
 	check_settings
-	local password hash
+	local password root_password hash root_hash
 	IFS= read -r password
 	[[ -n $password ]] || die "The password is empty"
+	IFS= read -r root_password || true
 	hash=$(openssl passwd -6 -stdin <<<"$password")
+	root_hash=$(openssl passwd -6 -stdin <<<"${root_password:-$password}")
 
 	step "Checking downloads"
 	overlays=$(mktemp -d)
 	fetch_overlays "$overlays"
+	darkshadow=$(mktemp -d)/darkshadowshell
+	if [[ $DESKTOP != oxwm && $DESKTOP_SHELL == darkshadow ]]; then fetch_darkshadow "$darkshadow"; fi
 
 	step "Preparing the disk"
 	partition
@@ -268,15 +305,15 @@ main() {
 	step "Downloading the Gentoo base system"
 	unpack_base
 	arch-chroot "$mnt" env USERNAME="$USERNAME" HOST="$HOST" TIMEZONE="$TIMEZONE" LOCALE="$LOCALE" XKB="$XKB" \
-		KERNEL="$KERNEL" DESKTOP="$DESKTOP" GAMING="$GAMING" bash /var/db/repos/gentoo-auto-installer/install.sh --chroot
+		KERNEL="$KERNEL" DESKTOP="$DESKTOP" DESKTOP_SHELL="$DESKTOP_SHELL" GAMING="$GAMING" bash /var/db/repos/gentoo-auto-installer/install.sh --chroot
 	# Set last and already hashed, so the password itself is never on disk or in a process list.
-	arch-chroot "$mnt" chpasswd --encrypted <<<"$USERNAME:$hash"
+	printf '%s\n' "$USERNAME:$hash" "root:$root_hash" | arch-chroot "$mnt" chpasswd --encrypted
 	ln -sf ../run/systemd/resolve/stub-resolv.conf "$mnt/etc/resolv.conf"
 	sync
 	step "Done"
 }
 
-# Sourcing the file only loads the functions, which is how ci/test-partition.sh tests them.
+# Sourcing the file only loads the functions, which is how ci/test.sh tests them.
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
 	if [[ ${1:-} == --chroot ]]; then in_chroot; else main; fi
 fi

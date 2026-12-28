@@ -11,3 +11,16 @@ x11-wm/oxwm::gentoo-auto-installer ~amd64
 dev-lang/zig-bin:0.17 ~amd64
 # Lets Steam use game controllers.
 games-util/game-device-udev-rules ~amd64
+# The desktop shells and what they need.
+gui-apps/noctalia::guru ~amd64
+gui-apps/quickshell::guru ~amd64
+gui-apps/awww::guru ~amd64
+gui-apps/wtype::guru ~amd64
+app-misc/cliphist::guru ~amd64
+app-misc/brightnessctl::guru ~amd64
+media-fonts/inter::guru ~amd64
+media-sound/pamixer::guru ~amd64
+x11-misc/matugen::guru ~amd64
+x11-themes/adw-gtk3::guru ~amd64
+x11-themes/bibata-xcursors::guru ~amd64
+gui-apps/wf-recorder ~amd64

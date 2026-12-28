@@ -55,6 +55,10 @@ jobs:
 
   install:
     needs: packages
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [noctalia, darkshadow, waybar]
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -67,7 +71,7 @@ jobs:
           sudo mkdir -p /usr/share/openpgp-keys
           docker run --rm gentoo/stage3:amd64-desktop-systemd cat /usr/share/openpgp-keys/gentoo-release.asc | sudo tee /usr/share/openpgp-keys/gentoo-release.asc >/dev/null
       - name: Install and boot
-        run: sudo ci/boot-test.sh
+        run: sudo ci/boot-test.sh ${{ matrix.shell }}
       - name: Convert screenshots
         if: always()
         run: |
@@ -76,5 +80,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: screenshots
+          name: screenshots-${{ matrix.shell }}
           path: "*.png"

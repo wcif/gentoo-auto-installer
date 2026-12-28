@@ -14,3 +14,6 @@ oxwm.key.bind({}, "XF86AudioLowerVolume", oxwm.spawn({ "wpctl", "set-volume", "@
 oxwm.key.bind({}, "XF86AudioMute", oxwm.spawn({ "wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle" }))
 oxwm.key.bind({}, "XF86MonBrightnessUp", oxwm.spawn({ "light", "-A", "5" }))
 oxwm.key.bind({}, "XF86MonBrightnessDown", oxwm.spawn({ "light", "-U", "5" }))
+
+-- The bar has no room for the Wi-Fi and Bluetooth icons until this is added.
+oxwm.bar.set_blocks({ oxwm.bar.block.systray({}) })

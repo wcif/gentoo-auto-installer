@@ -30,9 +30,19 @@ Needs a processor with AVX2 (Intel from 2013, AMD from 2015).
 | Show all keys | | Super + Shift + / |
 | Settings | `~/.config/hypr/hyprland.lua` | `~/.config/oxwm/config.lua` |
 
-For Wi-Fi, click the network part of Hyprland's bar. In OXWM, run `nmtui` in a terminal.
+For Wi-Fi, click the network icon in the bar. `nmtui` in a terminal always works too.
 
 If you installed both, press F3 on the login screen to switch. It remembers your choice.
+
+### The shell around Hyprland
+
+The installer asks which one you want. It is the bar, app launcher, Wi-Fi menu, notifications and lock screen.
+
+- **[Noctalia](https://github.com/noctalia-dev/noctalia)**: updated together with the rest of the system. Its settings are at Super + comma, and Super + A opens the control center.
+- **[DarkShadowShell](https://github.com/shadowww-dev/DarkShadowShell)**: brings its own Hyprland settings and keys (Super + / lists them, Super + U opens its settings). Put your own changes in `~/.config/hypr/user.lua`. It lives in your home folder, updates from its own settings, and undoing a system update does not undo those.
+- **Waybar**: a plain bar with small separate apps.
+
+For the first and last, the keys are in `~/.config/hypr/hyprland.lua` and `shell.lua` next to it.
 
 ## Gaming
 
@@ -40,7 +50,7 @@ Turn on **Gaming apps** in the installer to get Steam, CachyOS Proton, Lutris, H
 
 - **CachyOS Proton:** in Steam, open Settings, Compatibility, and pick **Proton-CachyOS** as the default.
 - **GameMode and the MangoHud overlay:** put this in a game's launch options: `gamemoderun mangohud %command%`
-- **Controllers:** Xbox and PlayStation controllers work by cable. For Bluetooth, open Bluetooth Manager from the app launcher (in OXWM, type `blueman-manager`).
+- **Controllers:** Xbox and PlayStation controllers work by cable. For Bluetooth, click the Bluetooth icon in the bar.
 
 ## Update, and undo an update
 
@@ -60,6 +70,7 @@ Your files in `/home` are not part of snapshots, so undoing an update never remo
 
 - **Gentoo stable**: almost everything, prebuilt for modern processors (x86-64-v3) by Gentoo.
 - **[hyproverlay](https://codeberg.org/hyproverlay/hyproverlay)**: Hyprland, which Gentoo no longer packages itself.
+- **[GURU](https://github.com/gentoo/guru)**, Gentoo's user repository: Noctalia and what DarkShadowShell needs. Nothing else is taken from it.
 - **This repository's `x11-wm/oxwm`**: the recipe for OXWM, built from its official release.
 - **[CachyOS-kernels](https://github.com/Szowisz/CachyOS-kernels)**: the CachyOS kernel and its performance settings.
 - **This repository's `binhost` release**: prebuilt copies of what Gentoo does not prebuild. GitHub Actions refreshes it daily. If a package is missing there, it is compiled on your computer instead.

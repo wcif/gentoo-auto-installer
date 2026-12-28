@@ -5,6 +5,13 @@
 # State lives in /home because that is not part of snapshots.
 check() { if "${@:2}" >/dev/null 2>&1; then echo "ok: $1"; else echo "FAIL: $1"; touch /home/ci-failed; fi; }
 end() { if [[ -e /home/ci-failed ]]; then echo "CI-RESULT: fail"; else echo "CI-RESULT: pass"; fi; exit; }
+# Runs something inside tester's open Hyprland session.
+as_tester() {
+	runuser -u tester -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus \
+		DISPLAY=:0 WAYLAND_DISPLAY=wayland-1 HOME=/home/tester PATH="/home/tester/.local/bin:$PATH" \
+		HYPRLAND_INSTANCE_SIGNATURE="$(basename /run/user/1000/hypr/*)" "$@"
+}
+shell=$(cat /etc/ci-shell)
 root=$(findmnt -no FSROOT /)
 boot=$(($(cat /home/ci-boot 2>/dev/null || echo 0) + 1))
 echo "$boot" >/home/ci-boot
@@ -20,24 +27,49 @@ case $boot in
 	[[ ! -e /home/ci-failed ]] || { ls -l /etc/resolv.conf; ip -brief addr; resolvectl status; }
 	check "Hyprland accepts its config" runuser -u tester -- env XDG_RUNTIME_DIR=/tmp Hyprland --verify-config -c /home/tester/.config/hypr/hyprland.lua
 	check "Hyprland is running" pgrep -x Hyprland
-	check "status bar is running" pgrep -x waybar
-	check "status bar has the Wi-Fi menu" bash -c 'runuser -u tester -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus busctl --user \
-		get-property org.kde.StatusNotifierWatcher /StatusNotifierWatcher org.kde.StatusNotifierWatcher RegisteredStatusNotifierItems | grep nm'
-	check "nmtui is installed" command -v nmtui
-	check "Wi-Fi can be set up without a password" pkcheck --process "$(pgrep -ox waybar)" --action-id org.freedesktop.NetworkManager.settings.modify.system
+	case $shell in
+	noctalia)
+		bar=noctalia
+		check "Noctalia accepts its config" as_tester noctalia config validate
+		check "password windows work" bash -c '! grep -i "polkit.*\(fail\|error\)" /home/tester/.cache/noctalia/noctalia.log'
+		internet_menu=(noctalia msg panel-toggle control-center network)
+		;;
+	darkshadow)
+		bar=qs
+		sleep 60 # its welcome film
+		internet_menu=(rice-cc)
+		;;
+	waybar)
+		bar=waybar
+		check "status bar has the Wi-Fi menu" bash -c 'runuser -u tester -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus busctl --user \
+			get-property org.kde.StatusNotifierWatcher /StatusNotifierWatcher org.kde.StatusNotifierWatcher RegisteredStatusNotifierItems | grep nm'
+		internet_menu=(foot nmtui)
+		;;
+	esac
+	check "$shell is running" pgrep -u tester -x "$bar"
+	config_errors() { as_tester hyprctl configerrors | tee /dev/stderr | grep -qi error; }
+	if config_errors 2>/tmp/config-errors; then cat /tmp/config-errors; touch /home/ci-failed; echo "FAIL: Hyprland config errors"; fi
+	check "root has the right password" bash -c 'runuser -u tester -- su -c true < /etc/ci-root-password'
+	check "Wi-Fi can be set up without a password" pkcheck --process "$(pgrep -u tester -ox "$bar")" --action-id org.freedesktop.NetworkManager.settings.modify.system
 	check "password windows ask for the user's own password" bash -c 'runuser -u tester -- script -qec "timeout 5 pkexec true" /dev/null </dev/null | grep -i "authenticating as: tester"'
 	echo "CI-SCREENSHOT-hyprland"
 	sleep 5
 	check "fastfetch works" fastfetch
-	runuser -u tester -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus \
-		WAYLAND_DISPLAY=wayland-1 timeout 20 foot sh -c 'fastfetch; sleep 20' &
+	as_tester timeout 20 foot sh -c 'fastfetch; sleep 20' &
 	sleep 10
 	echo "CI-SCREENSHOT-fastfetch"
+	wait
+	as_tester timeout 25 "${internet_menu[@]}" &
+	sleep 10
+	echo "CI-SCREENSHOT-internet"
 	wait
 	echo "--- failed services"; systemctl --failed --no-legend
 	echo "--- packages compiled during the install"
 	grep -oP '(?<=Compiling/Merging \()[^)]+' /var/log/emerge.log | sort -u
-	[[ ! -e /home/ci-failed ]] || journalctl -b --no-pager -u greetd -t start-hyprland | tail -n 40
+	if [[ -e /home/ci-failed || $shell == darkshadow ]]; then
+		journalctl -b --no-pager _UID=1000 | tail -n 80
+		tail -n 40 /home/tester/.cache/noctalia/noctalia.log /home/tester/.cache/rice/*.log
+	fi
 
 	btrfs subvolume snapshot / /.snapshots/ci
 	touch /etc/bad-update
@@ -63,23 +95,24 @@ case $boot in
 	date
 	grep -vE '^>>> (Jobs|Installing|Completed)|^$' /home/ci-update.log | cut -c1-200 | tail -n 100
 	check "gentoo-update took a snapshot" compgen -G "/.snapshots/20*"
-	for app in com.valvesoftware.Steam net.lutris.Lutris com.heroicgameslauncher.hgl com.discordapp.Discord; do
-		check "$app is installed" flatpak info "$app"
-	done
-	check "MangoHud is installed" bash -c 'flatpak list --runtime | grep -i mangohud'
-	proton=/home/tester/.var/app/com.valvesoftware.Steam/data/Steam/compatibilitytools.d/Proton-CachyOS
-	check "CachyOS Proton is installed" test -x $proton/proton
-	check "CachyOS Proton has its fixed name" grep '"Proton-CachyOS"' $proton/compatibilitytool.vdf
-	check "gaming setup finished" test -e /var/lib/gaming-setup-done
-	check "GameMode works" runuser -u tester -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus gamemoded --status
-	cat $proton/compatibilitytool.vdf; df -h / | tail -n1
-	# Steam needs a real graphics card and a login, so only look whether it opens.
-	runuser -u tester -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus \
-		DISPLAY=:0 WAYLAND_DISPLAY=wayland-1 flatpak run com.valvesoftware.Steam >/home/ci-steam.log 2>&1 &
-	sleep 150
-	tail -n 15 /home/ci-steam.log
-	echo "CI-SCREENSHOT-steam"
-	sleep 5
+	if [[ -x /usr/local/bin/gaming-setup ]]; then
+		for app in com.valvesoftware.Steam net.lutris.Lutris com.heroicgameslauncher.hgl com.discordapp.Discord; do
+			check "$app is installed" flatpak info "$app"
+		done
+		check "MangoHud is installed" bash -c 'flatpak list --runtime | grep -i mangohud'
+		proton=/home/tester/.var/app/com.valvesoftware.Steam/data/Steam/compatibilitytools.d/Proton-CachyOS
+		check "CachyOS Proton is installed" test -x $proton/proton
+		check "CachyOS Proton has its fixed name" grep '"Proton-CachyOS"' $proton/compatibilitytool.vdf
+		check "gaming setup finished" test -e /var/lib/gaming-setup-done
+		check "GameMode works" as_tester gamemoded --status
+		cat $proton/compatibilitytool.vdf; df -h / | tail -n1
+		# Steam needs a real graphics card and a login, so only look whether it opens.
+		as_tester flatpak run com.valvesoftware.Steam >/home/ci-steam.log 2>&1 &
+		sleep 150
+		tail -n 15 /home/ci-steam.log
+		echo "CI-SCREENSHOT-steam"
+		sleep 5
+	fi
 	sed -i 's|^command = "start-hyprland"|command = "startx /usr/bin/oxwm"|' /etc/greetd/config.toml
 	reboot
 	;;

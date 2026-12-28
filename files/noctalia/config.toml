@@ -1,0 +1,17 @@
+# Installed by gentoo-auto-installer. Everything can be changed in Noctalia's own settings (Super + comma).
+
+# Show the password window when an app needs administrator rights.
+[shell]
+polkit_agent = true
+
+[idle.behavior.lock]
+timeout = 300
+action = "lock"
+
+[idle.behavior.screen-off]
+timeout = 330
+action = "screen_off"
+
+[idle.behavior.suspend]
+timeout = 1800
+action = "lock_and_suspend"

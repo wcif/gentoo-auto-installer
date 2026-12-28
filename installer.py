@@ -11,11 +11,12 @@ import gi
 
 gi.require_version("Adw", "1")
 gi.require_version("Gtk", "4.0")
-from gi.repository import Adw, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, GObject, Gtk  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 KERNELS = [("CachyOS (fastest)", "cachyos"), ("Gentoo", "gentoo")]
 DESKTOPS = [("Hyprland (Wayland)", "hyprland"), ("OXWM (X11)", "oxwm"), ("Both, choose at login", "both")]
+SHELLS = [("Noctalia", "noctalia"), ("DarkShadowShell", "darkshadow"), ("Waybar (simple)", "waybar")]
 MODES = [("Erase the whole disk", "erase"), ("Install next to other systems, in free space", "free")]
 LANGUAGES = [
     ("English (US)", "en_US"), ("English (UK)", "en_GB"), ("Deutsch", "de_DE"), ("Español", "es_ES"),
@@ -44,13 +45,18 @@ def list_keyboards(lst):
     return sorted((name, code) for code, name in rows if re.fullmatch("[a-z]+", code) and code != "custom")
 
 
-def input_error(username, password, repeat, host):
+def input_error(username, password, repeat, host, root=None, root_repeat=None):
+    """What to fix in the form, or None. root is None when root gets the user's password."""
     if not re.fullmatch(r"[a-z][a-z0-9_-]{0,30}", username):
         return "The username must start with a lowercase letter and use only a-z, 0-9, - and _."
     if not password:
         return "Choose a password."
     if password != repeat:
         return "The two passwords are different."
+    if root is not None and not root:
+        return "Choose a root password, or use the same one."
+    if root != root_repeat:
+        return "The two root passwords are different."
     if not re.fullmatch(r"[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?", host):
         return "The computer name can only use letters, numbers and hyphens."
     return None
@@ -125,6 +131,14 @@ class Window(Adw.ApplicationWindow):
         self.username = self.entry(account, "Username")
         self.password = self.entry(account, "Password", secret=True)
         self.repeat = self.entry(account, "Repeat password", secret=True)
+        self.same_root = Adw.SwitchRow(title="Use the same password for root", active=True,
+                                       subtitle="Root is the administrator account.")
+        account.add(self.same_root)
+        self.root = self.entry(account, "Root password", secret=True)
+        self.root_repeat = self.entry(account, "Repeat root password", secret=True)
+        for row in (self.root, self.root_repeat):
+            self.same_root.bind_property("active", row, "visible",
+                                         GObject.BindingFlags.SYNC_CREATE | GObject.BindingFlags.INVERT_BOOLEAN)
         self.host = self.entry(account, "Computer name")
         self.host.set_text("gentoo")
 
@@ -138,6 +152,9 @@ class Window(Adw.ApplicationWindow):
 
         system = group("System")
         self.desktop = self.combo(system, "Desktop", DESKTOPS)
+        self.shell = self.combo(system, "Hyprland shell", SHELLS)
+        self.shell.set_subtitle("The bar, app launcher, Wi-Fi menu, notifications and lock screen")
+        self.desktop.connect("notify::selected", lambda *_: self.shell.set_sensitive(self.desktop.value() != "oxwm"))
         self.kernel = self.combo(system, "Kernel", KERNELS)
         self.gaming = Adw.SwitchRow(
             title="Gaming apps", subtitle="Steam, CachyOS Proton, Lutris, Heroic, Discord, MangoHud and GameMode. "
@@ -151,7 +168,8 @@ class Window(Adw.ApplicationWindow):
 
     def confirm(self, _button):
         error = "No suitable disk was found." if not self.disk.value() else input_error(
-            self.username.get_text(), self.password.get_text(), self.repeat.get_text(), self.host.get_text())
+            self.username.get_text(), self.password.get_text(), self.repeat.get_text(), self.host.get_text(),
+            *self.root_passwords())
         if error:
             self.toasts.add_toast(Adw.Toast(title=error, timeout=6))
             return
@@ -170,6 +188,9 @@ class Window(Adw.ApplicationWindow):
         dialog.connect("response", lambda _d, response: response == "install" and self.start())
         dialog.present(self)
 
+    def root_passwords(self):
+        return (None, None) if self.same_root.get_active() else (self.root.get_text(), self.root_repeat.get_text())
+
     # --- progress page
 
     def build_progress(self):
@@ -186,29 +207,31 @@ class Window(Adw.ApplicationWindow):
     def start(self):
         settings = {
             "DISK": self.disk.value(), "MODE": self.mode.value(), "KERNEL": self.kernel.value(),
-            "DESKTOP": self.desktop.value(), "GAMING": "yes" if self.gaming.get_active() else "no",
+            "DESKTOP": self.desktop.value(), "DESKTOP_SHELL": self.shell.value(),
+            "GAMING": "yes" if self.gaming.get_active() else "no",
             "USERNAME": self.username.get_text(), "HOST": self.host.get_text(),
             "TIMEZONE": self.timezone.value(), "LOCALE": self.language.value() + ".UTF-8",
             "XKB": self.keyboard.value(),
         }
         password = self.password.get_text()
+        passwords = f"{password}\n{self.root_passwords()[0] or password}\n"
         self.stack.set_visible_child_name("progress")
         self.running = True
         self.connect("close-request", lambda _w: self.running)  # closing would kill the install halfway
         self.get_application().inhibit(
             self, Gtk.ApplicationInhibitFlags.SUSPEND | Gtk.ApplicationInhibitFlags.IDLE, "Installing Gentoo")
         GLib.timeout_add(150, self.pulse)
-        threading.Thread(target=self.install, args=(settings, password), daemon=True).start()
+        threading.Thread(target=self.install, args=(settings, passwords), daemon=True).start()
 
     def pulse(self):
         self.bar.pulse()
         return self.running
 
-    def install(self, settings, password):
+    def install(self, settings, passwords):
         process = subprocess.Popen(
             ["sudo", "env", *(f"{k}={v}" for k, v in settings.items()), "bash", str(HERE / "install.sh")],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
-        process.stdin.write(password + "\n")
+        process.stdin.write(passwords)
         process.stdin.close()
         error = "The log above shows what went wrong."
         with open(GLib.get_tmp_dir() + "/gentoo-install.log", "w") as log:
@@ -256,6 +279,9 @@ def self_test():
     assert input_error("sam", "pw", "pw", "laptop") is None
     for bad in [("Sam", "pw", "pw", "a"), ("sam", "", "", "a"), ("sam", "a", "b", "a"), ("sam", "a", "a", "my pc")]:
         assert input_error(*bad)
+    assert input_error("sam", "pw", "pw", "laptop", "root", "root") is None
+    for bad in [("", ""), ("a", "b")]:
+        assert input_error("sam", "pw", "pw", "laptop", *bad)
     print("ok")
 
 
