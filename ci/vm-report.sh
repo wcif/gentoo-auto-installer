@@ -24,6 +24,8 @@ case $boot in
 	check "status bar has the Wi-Fi menu" bash -c 'runuser -u tester -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus busctl --user \
 		get-property org.kde.StatusNotifierWatcher /StatusNotifierWatcher org.kde.StatusNotifierWatcher RegisteredStatusNotifierItems | grep nm'
 	check "nmtui is installed" command -v nmtui
+	check "Wi-Fi can be set up without a password" pkcheck --process "$(pgrep -ox waybar)" --action-id org.freedesktop.NetworkManager.settings.modify.system
+	check "password windows ask for the user's own password" bash -c 'runuser -u tester -- script -qec "timeout 5 pkexec true" /dev/null </dev/null | grep -i "authenticating as: tester"'
 	echo "CI-SCREENSHOT-hyprland"
 	sleep 5
 	check "fastfetch works" fastfetch

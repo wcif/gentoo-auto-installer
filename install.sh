@@ -202,8 +202,10 @@ in_chroot() {
 	grub-mkconfig -o /boot/grub/grub.cfg
 
 	step "Creating your account"
-	useradd --create-home --groups wheel,video,audio,input "$USERNAME"
+	useradd --create-home --groups wheel,video,audio,input,plugdev "$USERNAME" # plugdev may set up Wi-Fi
 	install -D -m440 /dev/stdin /etc/sudoers.d/wheel <<<'%wheel ALL=(ALL:ALL) ALL'
+	# Password windows ask for root's password by default, and root has none.
+	install -D -m644 /dev/stdin /etc/polkit-1/rules.d/49-wheel.rules <<<'polkit.addAdminRule(function() { return ["unix-group:wheel"]; });'
 	local config=/home/$USERNAME/.config
 	mkdir -p "$config"
 	local login=start-hyprland
