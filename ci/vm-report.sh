@@ -56,8 +56,19 @@ case $boot in
 	check "password windows ask for the user's own password" bash -c 'runuser -u tester -- script -qec "timeout 5 pkexec true" /dev/null </dev/null | grep -i "authenticating as: tester"'
 	check "apps can save passwords" as_tester timeout 30 bash -c 'echo -n secret | secret-tool store --label=ci ci test && secret-tool lookup ci test | grep -x secret'
 	check "nothing asks for a keyring password" test -z "$(pgrep -f 'gcr.*prompter')"
+	check "memory compression is on" bash -c 'sysctl -n vm.swappiness | grep -x 150 && swapon --show | grep zram'
+	# While ananicy-cpp runs too, because both influence which program gets the processor.
+	check "the scheduler can be swapped" bash -c 'scxctl start --sched bpfland && sleep 20 && grep enabled /sys/kernel/sched_ext/state'
+	check "the scheduler can be swapped back" bash -c 'scxctl stop && sleep 2 && grep disabled /sys/kernel/sched_ext/state'
+	journalctl -b --no-pager -u scx_loader -u ananicy-cpp | tail -n 15
 	screenshot hyprland
 	check "fastfetch works" fastfetch
+	as_tester timeout 10 foot &
+	sleep 6
+	check "the terminal opens fish" pgrep -u tester -x fish
+	wait
+	check "Flathub is set up" bash -c 'flatpak remotes | grep flathub'
+	check "the fresh install is in the boot menu" grep 'right after installing' /boot/grub/grub.cfg
 	as_tester timeout 25 foot sh -c 'fastfetch; sleep 25' &
 	sleep 10
 	screenshot fastfetch
@@ -114,6 +125,20 @@ case $boot in
 		sleep 150
 		tail -n 15 /home/ci-steam.log
 		screenshot steam
+	fi
+	if [[ $shell == waybar ]]; then
+		date
+		check "Optimize my system finished" systemctl start gentoo-optimize
+		date
+		journalctl -b --no-pager -o cat -u gentoo-optimize | cut -c1-200 | tail -n 80
+		cat /etc/portage/package.env/optimize
+		for package in dev-lang/python app-arch/zstd app-arch/xz-utils media-libs/mesa media-video/ffmpeg gui-wm/hyprland; do
+			check "$package is made for this processor" bash -c "grep -e -march=native /var/db/pkg/$package-[0-9]*/CFLAGS"
+		done
+		systemctl restart greetd
+		sleep 30
+		check "Hyprland runs after optimizing" pgrep -x Hyprland
+		screenshot optimized
 	fi
 	sed -i 's|start-hyprland|startx /usr/bin/oxwm|' /etc/greetd/config.toml
 	reboot

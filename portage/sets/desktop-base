@@ -21,11 +21,17 @@ app-admin/cachyos-settings
 app-admin/sudo
 app-editors/nano
 app-misc/fastfetch
+app-portage/eix
 app-portage/gentoolkit
+app-shells/fish
 dev-vcs/git
+sys-apps/flatpak
 sys-boot/grub
 sys-boot/os-prober
 sys-fs/btrfs-progs
 sys-fs/dosfstools
+sys-firmware/sof-firmware
 sys-kernel/linux-firmware
 sys-apps/xdg-desktop-portal-gtk
+sys-kernel/scx-loader
+x11-libs/libnotify

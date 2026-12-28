@@ -1,0 +1,11 @@
+[Unit]
+Description=Compile the most used programs for exactly this processor
+ConditionACPower=true
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/gentoo-update optimize
+# Only uses what other programs leave over.
+Nice=19
+CPUSchedulingPolicy=idle
+IOSchedulingClass=idle

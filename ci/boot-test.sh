@@ -1,6 +1,7 @@
 #!/bin/bash
 # boot-test.sh SHELL: installs onto a virtual disk with install.sh, boots it in a VM and checks what comes up.
-# Only the run with Noctalia installs the gaming apps, and only the others give root its own password.
+# Only the run with Noctalia installs the gaming apps, only the others give root its own password, and only Waybar's
+# tests "Optimize my system".
 set -euo pipefail
 cd "$(dirname "$0")/.."
 img=/mnt/disk.img shell=$1
@@ -9,6 +10,7 @@ if [[ $shell == noctalia ]]; then
 else
 	GAMING=no passwords=$'ci-password\nci-root' root_password=ci-root screenshots=(hyprland fastfetch internet oxwm)
 fi
+if [[ $shell == waybar ]]; then screenshots=(hyprland fastfetch internet optimized oxwm); fi
 truncate -s 60G "$img"
 DISK=$(losetup --find --show --partscan "$img")
 export DISK MODE=erase KERNEL=cachyos DESKTOP=both GAMING DESKTOP_SHELL="$shell" USERNAME=tester HOST=gentoo-test TIMEZONE=UTC LOCALE=en_US.UTF-8 XKB=us
@@ -43,7 +45,7 @@ qemu-system-x86_64 -enable-kvm -cpu host -smp 4 -m 6G -vga none -device virtio-v
 	-serial file:/tmp/console.log -serial file:/tmp/report.log -monitor unix:/tmp/monitor,server,nowait &
 touch /tmp/report.log
 wait_for() {
-	for _ in {1..600}; do
+	for _ in {1..1440}; do
 		if grep -qE "$1|CI-RESULT" /tmp/report.log; then return; fi
 		sleep 5
 	done

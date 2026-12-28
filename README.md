@@ -30,6 +30,8 @@ Needs a processor with AVX2 (Intel from 2013, AMD from 2015).
 | Show all keys | | Super + Shift + / |
 | Settings | `~/.config/hypr/hyprland.lua` | `~/.config/oxwm/config.lua` |
 
+Terminals open fish, which suggests commands as you type. Type `bash` for bash. `eix NAME` finds packages, and Flathub is set up for `flatpak install`.
+
 For Wi-Fi, click the network icon in the bar. `nmtui` in a terminal always works too.
 
 If you installed both, press F3 on the login screen to switch. It remembers your choice.
@@ -58,13 +60,20 @@ Turn on **Gaming apps** in the installer to get Steam, CachyOS Proton, Lutris, H
 gentoo-update
 ```
 
-This also updates the gaming apps. It takes a snapshot of the system first, and the last five are kept. If an update breaks something, restart, choose **Undo an update** in the boot menu, and pick a snapshot. To make it permanent, run this from there and restart:
+This shows Gentoo's news, updates everything including the gaming apps, asks about settings files that both you and the update changed, and offers to remove what is no longer needed. It takes a snapshot of the system first, and the last five are kept, plus one of the fresh install that is never deleted. If an update breaks something, restart, choose **Undo an update** in the boot menu, and pick a snapshot. To make it permanent, run this from there and restart:
 
 ```bash
 gentoo-update rollback
 ```
 
 Your files in `/home` are not part of snapshots, so undoing an update never removes them. This also means snapshots are not a backup.
+
+## Speed
+
+These are on from the start: the CachyOS kernel, prebuilt programs for modern processors, compressed memory, CachyOS's disk and memory settings, and priorities that keep the program you are using smooth. Two more are up to you:
+
+- **Optimize my system**, in the app launcher, compiles Python, zstd, xz, Mesa, FFmpeg and Hyprland for exactly your processor, in the background. It can take an hour or more. Updates do the same for the ones they replace, while the charger is plugged in. It takes a snapshot first, so you can undo it like an update. After it, do not move the disk to a computer with a different processor.
+- **Another scheduler**, which decides what the processor works on: `scxctl list` shows them, `scxctl start --sched lavd` starts one and `scxctl stop` goes back to the CachyOS kernel's own.
 
 ## What comes from where
 

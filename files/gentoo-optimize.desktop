@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Optimize my system
+Comment=Compile the most used programs for exactly this processor
+Icon=applications-system
+Exec=/usr/local/bin/gentoo-update button
+Categories=System;

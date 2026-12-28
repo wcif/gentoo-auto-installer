@@ -172,9 +172,16 @@ in_chroot() {
 	echo "$HOST" >/etc/hostname
 	systemd-machine-id-setup
 
+	# Compiling needs about 2 GB of memory per job. More jobs than that can make the computer run out.
+	local jobs=$((($(awk '/^MemTotal/ {print $2}' /proc/meminfo) / 1024 ** 2 + 1) / 2)) threads
+	threads=$(nproc)
+	((jobs >= 1)) || jobs=1
+	echo "MAKEOPTS=\"-j$((jobs < threads ? jobs : threads))\"" >>/etc/portage/make.conf
+
 	step "Downloading the package list"
 	getuto
 	emerge-webrsync --quiet
+	eselect news read --quiet all # only what is new from now on matters
 
 	detect_nvidia
 	if [[ $nvidia != none ]]; then
@@ -199,6 +206,10 @@ in_chroot() {
 	if [[ $GAMING == yes ]]; then sets+=(@gaming); fi
 	step "Installing the desktop"
 	pkg "${sets[@]}"
+	if grep -q GenuineIntel /proc/cpuinfo; then pkg sys-firmware/intel-microcode; fi # AMD's is in linux-firmware
+	eix-update --quiet
+	flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo ||
+		echo "Flathub could not be added. Everything else works."
 
 	step "Installing the boot menu"
 	cat >>/etc/default/grub <<-EOF
@@ -210,6 +221,8 @@ in_chroot() {
 	EOF
 	install -m755 "$files/41_snapshots" /etc/grub.d/41_snapshots
 	install -m755 "$files/gentoo-update" /usr/local/bin/gentoo-update
+	install -m644 "$files/gentoo-optimize.service" /etc/systemd/system/gentoo-optimize.service
+	install -D -m644 "$files/gentoo-optimize.desktop" /usr/local/share/applications/gentoo-optimize.desktop
 	grub-install --target=x86_64-efi --efi-directory=/efi --removable
 	if [[ -d /sys/firmware/efi/efivars ]]; then
 		grub-install --target=x86_64-efi --efi-directory=/efi --bootloader-id=Gentoo
@@ -225,6 +238,9 @@ in_chroot() {
 
 	step "Creating your account"
 	useradd --create-home --groups wheel,video,audio,input,plugdev "$USERNAME" # plugdev may set up Wi-Fi
+	# shellcheck disable=SC2016 # expanded by the user's shell
+	echo '[[ $- != *i* || -n ${BASH_EXECUTION_STRING-} || $(</proc/$PPID/comm) == fish ]] || exec fish # type bash to get bash' \
+		>>"/home/$USERNAME/.bashrc"
 	install -D -m440 /dev/stdin /etc/sudoers.d/wheel <<<'%wheel ALL=(ALL:ALL) ALL'
 	# Password windows ask for root's password by default. This makes them take the user's own, like sudo.
 	install -D -m644 /dev/stdin /etc/polkit-1/rules.d/49-wheel.rules <<<'polkit.addAdminRule(function() { return ["unix-group:wheel"]; });'
@@ -309,6 +325,9 @@ main() {
 	# Set last and already hashed, so the password itself is never on disk or in a process list.
 	printf '%s\n' "$USERNAME:$hash" "root:$root_hash" | arch-chroot "$mnt" chpasswd --encrypted
 	ln -sf ../run/systemd/resolve/stub-resolv.conf "$mnt/etc/resolv.conf"
+	# Never deleted, and in the boot menu like the ones before updates.
+	btrfs subvolume snapshot "$mnt" "$mnt/.snapshots/fresh-install"
+	arch-chroot "$mnt" grub-mkconfig -o /boot/grub/grub.cfg
 	sync
 	step "Done"
 }

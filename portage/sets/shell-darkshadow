@@ -1,7 +1,6 @@
 app-misc/brightnessctl
 app-misc/cliphist
 app-misc/jq
-app-shells/fish
 dev-qt/qtmultimedia
 dev-qt/qtsvg
 dev-qt/qtwayland
@@ -23,7 +22,6 @@ media-video/mpv
 sys-auth/hyprpolkitagent
 sys-fs/udisks
 sys-power/upower
-x11-libs/libnotify
 x11-misc/matugen
 x11-misc/xdg-user-dirs
 x11-misc/xdg-utils

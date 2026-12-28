@@ -1,7 +1,22 @@
 #!/bin/bash
-# gentoo-update            snapshot the system, then update everything
+# gentoo-update            snapshot the system, show Gentoo's news, update everything and clean up
+# gentoo-update optimize   compile the most used programs for exactly this processor, instead of the prebuilt ones
 # gentoo-update rollback   after booting a snapshot from the boot menu: make it the system again
 set -euo pipefail
+
+# The "Optimize my system" app: runs optimize in the background and tells how it went.
+if [[ ${1:-} == button ]]; then
+	say() { notify-send --app-name="Optimize my system" "$@"; }
+	systemd-ac-power || { say "Plug in the charger first" "This takes a while and uses a lot of power."; exit; }
+	say "Optimizing your system" "This can take an hour or more. You can keep using the computer."
+	if systemctl start gentoo-optimize; then
+		say "Your system is optimized" "Restart to use everything new."
+	else
+		say "Optimizing did not finish" "Your programs still work. To see why: journalctl -u gentoo-optimize"
+	fi
+	exit
+fi
+
 ((EUID == 0)) || exec sudo "$0" "$@"
 # Hyprland puts an idle computer to sleep, which must not happen halfway through an update.
 [[ -v KEPT_AWAKE ]] || KEPT_AWAKE=1 exec systemd-inhibit --what=idle:sleep --why="The system is updating" "$0" "$@"
@@ -22,14 +37,53 @@ fi
 
 [[ $root == /@ ]] || { echo "You are running a snapshot. Run 'gentoo-update rollback' first, or reboot normally."; exit 1; }
 
+exec 9>/run/gentoo-update.lock
+flock --nonblock 9 || { echo "Waiting for the running update or optimization to finish."; flock 9; }
+
+optimized=/etc/portage/package.env/optimize
+# Compiles what is still the prebuilt version, so it can be repeated and an update only costs what it changed.
+optimize() {
+	local cpv cp failed=0
+	for cpv in $(for cp in dev-lang/python app-arch/zstd app-arch/xz-utils media-libs/mesa media-video/ffmpeg gui-wm/hyprland; do
+		portageq match / "$cp"
+	done); do
+		if grep -q -- -march=native "/var/db/pkg/$cpv/CFLAGS"; then continue; fi
+		cp=${cpv%%-[0-9]*}
+		build() { emerge --oneshot --quiet-build --usepkg-exclude "$cp" "=$cpv"; }
+		sed -i "\|^$cp |d" "$optimized"
+		echo "$cp optimize.conf" >>"$optimized"
+		build && continue
+		echo "$cp does not build with LTO. Trying without."
+		sed -i "s|^$cp .*|& no-lto.conf|" "$optimized"
+		build || { echo "$cp could not be compiled. The prebuilt version stays."; failed=1; }
+	done
+	return $failed
+}
+if [[ ${1:-} == optimize && -e $optimized ]]; then optimize; exit; fi # the update before it took the snapshot
+
 btrfs subvolume snapshot / "/.snapshots/$(date +%F_%H-%M-%S)"
-# Keep the five newest; the names sort by date.
-printf '%s\n' /.snapshots/* | head -n -5 | xargs -r -n1 btrfs subvolume delete
+# Keep the five newest and fresh-install; the names sort by date.
+printf '%s\n' /.snapshots/20* | head -n -5 | xargs -r -n1 btrfs subvolume delete
+
+if [[ ${1:-} == optimize ]]; then
+	grub-mkconfig -o /boot/grub/grub.cfg # adds the snapshot to the boot menu
+	install -D -m644 /dev/null "$optimized"
+	optimize
+	exit
+fi
 
 emaint sync --auto || echo "Some package sources are unreachable. Continuing with the ones that work."
+eix-update --quiet || true
+eselect news read new || true
 emerge --ask --update --deep --newuse --quiet-build @world
+# Only asks about settings files that both you and the update changed.
+[[ ! -t 0 ]] || dispatch-conf
 emerge --ask --depclean
 grub-mkconfig -o /boot/grub/grub.cfg
 if [[ -x /usr/local/bin/gaming-setup ]]; then
 	gaming-setup || echo "The gaming apps could not be updated. The rest of the system was."
+fi
+if [[ -e $optimized ]]; then
+	systemctl start --no-block gentoo-optimize
+	echo "The programs you optimized are compiled again in the background if this update replaced them."
 fi
