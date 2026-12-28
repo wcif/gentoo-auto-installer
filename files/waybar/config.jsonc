@@ -3,7 +3,7 @@
     "modules-center": ["hyprland/window"],
     "modules-right": ["pulseaudio", "network", "battery", "clock", "tray"],
     "pulseaudio": { "format": "{volume}% \uf028", "format-muted": "\uf6a9", "on-click": "pavucontrol" },
-    "network": { "format-wifi": "{essid} \uf1eb", "format-ethernet": "\uf796", "format-disconnected": "offline" },
+    "network": { "format-wifi": "{essid} \uf1eb", "format-ethernet": "\uf796", "format-disconnected": "offline", "on-click": "foot nmtui" },
     "battery": { "format": "{capacity}% \uf240", "format-charging": "{capacity}% \uf0e7", "states": { "warning": 30, "critical": 15 } },
     "clock": { "format": "{:%a %d %b  %H:%M}", "tooltip-format": "<tt>{calendar}</tt>" }
 }

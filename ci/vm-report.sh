@@ -21,6 +21,9 @@ case $boot in
 	check "Hyprland accepts its config" runuser -u tester -- env XDG_RUNTIME_DIR=/tmp Hyprland --verify-config -c /home/tester/.config/hypr/hyprland.lua
 	check "Hyprland is running" pgrep -x Hyprland
 	check "status bar is running" pgrep -x waybar
+	check "status bar has the Wi-Fi menu" bash -c 'runuser -u tester -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus busctl --user \
+		get-property org.kde.StatusNotifierWatcher /StatusNotifierWatcher org.kde.StatusNotifierWatcher RegisteredStatusNotifierItems | grep nm'
+	check "nmtui is installed" command -v nmtui
 	echo "CI-SCREENSHOT-hyprland"
 	sleep 5
 	check "fastfetch works" fastfetch

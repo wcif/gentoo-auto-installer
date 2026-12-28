@@ -8,3 +8,5 @@ app-admin/ananicy-cpp systemd
 sys-boot/grub mount
 media-libs/libvpx postproc
 dev-libs/libdbusmenu gtk3
+# Without it, the Wi-Fi menu has no icon in Hyprland's bar.
+gnome-extra/nm-applet appindicator
