@@ -5,6 +5,8 @@
 # State lives in /home because that is not part of snapshots.
 check() { if "${@:2}" >/dev/null 2>&1; then echo "ok: $1"; else echo "FAIL: $1"; touch /home/ci-failed; fi; }
 end() { if [[ -e /home/ci-failed ]]; then echo "CI-RESULT: fail"; else echo "CI-RESULT: pass"; fi; exit; }
+# Leaves boot-test.sh, which looks every five seconds, time to take the picture.
+screenshot() { echo "CI-SCREENSHOT-$1"; sleep 10; }
 # Runs something inside tester's open Hyprland session.
 as_tester() {
 	runuser -u tester -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus \
@@ -52,16 +54,17 @@ case $boot in
 	check "root has the right password" bash -c 'runuser -u tester -- su -c true < /etc/ci-root-password'
 	check "Wi-Fi can be set up without a password" pkcheck --process "$(pgrep -u tester -ox "$bar")" --action-id org.freedesktop.NetworkManager.settings.modify.system
 	check "password windows ask for the user's own password" bash -c 'runuser -u tester -- script -qec "timeout 5 pkexec true" /dev/null </dev/null | grep -i "authenticating as: tester"'
-	echo "CI-SCREENSHOT-hyprland"
-	sleep 5
+	check "logging in unlocks saved passwords" test -e /home/tester/.local/share/keyrings/login.keyring
+	check "nothing asks for a keyring password" test -z "$(pgrep -f 'gcr.*prompter')"
+	screenshot hyprland
 	check "fastfetch works" fastfetch
-	as_tester timeout 20 foot sh -c 'fastfetch; sleep 20' &
+	as_tester timeout 25 foot sh -c 'fastfetch; sleep 25' &
 	sleep 10
-	echo "CI-SCREENSHOT-fastfetch"
+	screenshot fastfetch
 	wait
 	as_tester timeout 25 "${internet_menu[@]}" &
 	sleep 10
-	echo "CI-SCREENSHOT-internet"
+	screenshot internet
 	wait
 	echo "--- failed services"; systemctl --failed --no-legend
 	echo "--- packages compiled during the install"
@@ -110,10 +113,9 @@ case $boot in
 		as_tester flatpak run com.valvesoftware.Steam >/home/ci-steam.log 2>&1 &
 		sleep 150
 		tail -n 15 /home/ci-steam.log
-		echo "CI-SCREENSHOT-steam"
-		sleep 5
+		screenshot steam
 	fi
-	sed -i 's|^command = "start-hyprland"|command = "startx /usr/bin/oxwm"|' /etc/greetd/config.toml
+	sed -i 's|start-hyprland|startx /usr/bin/oxwm|' /etc/greetd/config.toml
 	reboot
 	;;
 4)
@@ -122,8 +124,7 @@ case $boot in
 	check "OXWM is running" pgrep -x oxwm
 	check "OXWM started its helper apps" pgrep -x dunst
 	[[ ! -e /home/ci-failed ]] || journalctl -b --no-pager -u greetd | tail -n 40
-	echo "CI-SCREENSHOT-oxwm"
-	sleep 5
+	screenshot oxwm
 	end
 	;;
 *) end ;;

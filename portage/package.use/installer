@@ -8,6 +8,10 @@ app-admin/ananicy-cpp systemd
 sys-boot/grub mount
 media-libs/libvpx postproc
 dev-libs/libdbusmenu gtk3
+# Logging in also unlocks saved passwords. Otherwise the first app that needs them asks for one more password.
+sys-auth/pambase gnome-keyring
+# What qtmultimedia needs. Installing works without it, but the first update then stops.
+sys-libs/zlib minizip
 # Without it, the Wi-Fi menu has no icon in Hyprland's bar.
 gnome-extra/nm-applet appindicator
 # What DarkShadowShell needs. Quickshell's crash handler does not build on Gentoo, and the shell does not use it.

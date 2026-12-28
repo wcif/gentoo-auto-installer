@@ -14,12 +14,13 @@ DISK=$(losetup --find --show --partscan "$img")
 export DISK MODE=erase KERNEL=cachyos DESKTOP=both GAMING DESKTOP_SHELL="$shell" USERNAME=tester HOST=gentoo-test TIMEZONE=UTC LOCALE=en_US.UTF-8 XKB=us
 ./install.sh <<<"$passwords"
 
-# Test-only changes: log to the first serial port, report on the second (a login prompt owns the first), log in automatically and report.
+# Test-only changes: log to the first serial port, report on the second (a login prompt owns the first), log in with the password by itself and report.
 root=$(lsblk -nrpo NAME,PARTLABEL "$DISK" | awk '$2 == "gentoo-root" {print $1}')
 mkdir -p /mnt/test
 mount -o subvol=@ "$root" /mnt/test
 sed -i 's/ nowatchdog/ nowatchdog console=tty0 console=ttyS0/' /mnt/test/boot/grub/grub.cfg /mnt/test/etc/default/grub
-printf '\n[initial_session]\ncommand = "start-hyprland"\nuser = "tester"\n' >>/mnt/test/etc/greetd/config.toml
+sed -i 's|^command = .*|command = "/usr/local/bin/ci-login start-hyprland"|' /mnt/test/etc/greetd/config.toml
+install -m755 ci/login.py /mnt/test/usr/local/bin/ci-login
 install -m755 ci/vm-report.sh /mnt/test/usr/local/bin/ci-report
 echo "$shell" >/mnt/test/etc/ci-shell
 echo "$root_password" >/mnt/test/etc/ci-root-password
@@ -51,6 +52,8 @@ wait_for() {
 for desktop in "${screenshots[@]}"; do
 	wait_for "CI-SCREENSHOT-$desktop"
 	echo "screendump /tmp/$desktop.ppm" | socat - unix-connect:/tmp/monitor >/dev/null
+	# Close the shell's welcome screen, so the next pictures show the desktop.
+	if [[ $desktop == hyprland ]]; then sleep 1; echo "sendkey esc" | socat - unix-connect:/tmp/monitor >/dev/null; fi
 done
 wait_for CI-RESULT
 kill %1; wait || true
