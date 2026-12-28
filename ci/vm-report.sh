@@ -54,7 +54,7 @@ case $boot in
 	check "root has the right password" bash -c 'runuser -u tester -- su -c true < /etc/ci-root-password'
 	check "Wi-Fi can be set up without a password" pkcheck --process "$(pgrep -u tester -ox "$bar")" --action-id org.freedesktop.NetworkManager.settings.modify.system
 	check "password windows ask for the user's own password" bash -c 'runuser -u tester -- script -qec "timeout 5 pkexec true" /dev/null </dev/null | grep -i "authenticating as: tester"'
-	check "logging in unlocks saved passwords" test -e /home/tester/.local/share/keyrings/login.keyring
+	check "apps can save passwords" as_tester timeout 30 bash -c 'echo -n secret | secret-tool store --label=ci ci test && secret-tool lookup ci test | grep -x secret'
 	check "nothing asks for a keyring password" test -z "$(pgrep -f 'gcr.*prompter')"
 	screenshot hyprland
 	check "fastfetch works" fastfetch
