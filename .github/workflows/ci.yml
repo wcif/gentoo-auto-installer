@@ -43,9 +43,10 @@ jobs:
           mv flat/repos.tar.gz pkgs/ || true
           rm -rf flat
       - name: Build
+        id: build
         run: docker run --rm --privileged -v "$PWD:/repo:ro" -v "$PWD/pkgs:/var/cache/binpkgs" gentoo/stage3:amd64-desktop-systemd bash /repo/ci/build-packages.sh
       - name: Publish
-        if: always()
+        if: always() && steps.build.outcome != 'skipped' # publishing half a download would delete the rest
         run: |
           sudo chown -R "$USER" pkgs
           mkdir -p flat

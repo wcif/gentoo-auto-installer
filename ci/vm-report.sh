@@ -58,9 +58,11 @@ case $boot in
 	check "apps can save passwords" as_tester timeout 30 bash -c 'echo -n secret | secret-tool store --label=ci ci test && secret-tool lookup ci test | grep -x secret'
 	check "nothing asks for a keyring password" test -z "$(pgrep -f 'gcr.*prompter')"
 	check "memory compression is on" bash -c 'sysctl -n vm.swappiness | grep -x 150 && swapon --show | grep zram'
+	check "the CachyOS kernel schedules by itself until asked" grep disabled /sys/kernel/sched_ext/state
 	# While ananicy-cpp runs too, because both influence which program gets the processor.
 	check "the scheduler can be swapped" bash -c 'scxctl start --sched bpfland && sleep 20 && grep enabled /sys/kernel/sched_ext/state'
 	check "the scheduler can be swapped back" bash -c 'scxctl stop && sleep 2 && grep disabled /sys/kernel/sched_ext/state'
+	scxctl get
 	journalctl -b --no-pager -u scx_loader -u ananicy-cpp | tail -n 15
 	screenshot hyprland
 	check "fastfetch works" fastfetch

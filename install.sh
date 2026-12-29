@@ -346,7 +346,8 @@ in_chroot() {
 	EOF
 	install -d -o greetd -g greetd /var/cache/tuigreet
 	# systemd points /etc/resolv.conf at systemd-resolved at every boot, so without it nothing resolves.
-	systemctl enable greetd NetworkManager systemd-resolved bluetooth power-profiles-daemon ananicy-cpp systemd-timesyncd fstrim.timer
+	# scx_loader only waits for scxctl; it changes nothing by itself.
+	systemctl enable scx_loader greetd NetworkManager systemd-resolved bluetooth power-profiles-daemon ananicy-cpp systemd-timesyncd fstrim.timer
 	systemctl --global enable pipewire.socket pipewire-pulse.socket wireplumber.service
 	systemctl set-default graphical.target
 }
