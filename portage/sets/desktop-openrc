@@ -1,0 +1,4 @@
+app-admin/sysklogd
+gui-libs/display-manager-init
+net-misc/chrony
+sys-block/zram-init

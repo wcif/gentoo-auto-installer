@@ -12,7 +12,7 @@ min_gib=40
 files=$here/files
 conf=/etc/gentoo-auto-installer.conf # on the installed system
 log=/var/log/gentoo-install.log # never holds a password, not even hashed
-settings=(KERNEL DESKTOP DESKTOP_SHELL GAMING USERNAME HOST TIMEZONE LOCALE XKB)
+settings=(INIT KERNEL DESKTOP DESKTOP_SHELL GAMING USERNAME HOST TIMEZONE LOCALE XKB)
 
 step() { echo "==> $*"; }
 die() { echo "ERROR: $*" >&2; exit 1; }
@@ -32,6 +32,7 @@ check_settings() {
 	local key
 	for key in "${settings[@]}"; do [[ -v $key ]] || die "Missing setting: $key"; done
 	[[ $MODE == erase || $MODE == free || $MODE == resume ]] || die "MODE must be erase, free or resume"
+	[[ $INIT == systemd || $INIT == openrc ]] || die "INIT must be systemd or openrc"
 	[[ $KERNEL == cachyos || $KERNEL == gentoo ]] || die "KERNEL must be cachyos or gentoo"
 	[[ $DESKTOP == hyprland || $DESKTOP == oxwm || $DESKTOP == both ]] || die "DESKTOP must be hyprland, oxwm or both"
 	[[ $DESKTOP_SHELL == noctalia || $DESKTOP_SHELL == darkshadow || $DESKTOP_SHELL == waybar ]] ||
@@ -152,7 +153,7 @@ UUID=$efi_fs /efi vfat umask=0077 0 2"
 
 unpack_base() {
 	local path
-	path=$(curl -fsSL "$mirror/latest-stage3-amd64-desktop-systemd.txt" | awk '/^[0-9].*\.tar\.xz /{print $1}')
+	path=$(curl -fsSL "$mirror/latest-stage3-amd64-desktop-$INIT.txt" | awk '/^[0-9].*\.tar\.xz /{print $1}')
 	[[ -n $path ]] || die "Could not find the current Gentoo base system"
 	curl -fsSL --retry 3 -o "$mnt/stage3.tar.xz" "$mirror/$path"
 	curl -fsSL --retry 3 -o "$mnt/stage3.asc" "$mirror/$path.asc"
@@ -198,12 +199,30 @@ detect_nvidia() {
 	done
 }
 
+# The text console names some keyboard layouts differently. This is what systemd's table (kbd-model-map) says.
+console_keymap() {
+	local names=" de es fi fr hu ie il lv nl no be=be-latin1 br=br-abnt2 ca=cf ch=sg cz=cz-lat2 dk=dk-latin1 ee=et gb=uk \
+hr=croat is=is-latin1 it=it2 jp=jp106 latam=la-latin1 lt=lt.baltic pl=pl2 pt=pt-latin1 ro=ro_std rs=sr-latin \
+se=sv-latin1 si=slovene sk=sk-qwerty tj=tj_alt-UTF8 tr=trq "
+	if [[ $names =~ " $XKB="([^ ]+) ]]; then echo "${BASH_REMATCH[1]}"
+	elif [[ $names == *" $XKB "* ]]; then echo "$XKB"
+	else echo us; fi
+}
+
+# service NAME ACTION, with either init system.
+service() { if command -v systemctl >/dev/null; then systemctl "$2" "$1"; else rc-service "$1" "$2"; fi; }
+
 # Also run by gentoo-setup, on a system that was installed without the gaming apps.
 setup_gaming() {
 	pkg --noreplace @gaming
 	ln -sf "$files/gaming-setup" /usr/local/bin/
-	install -m644 "$files/gaming-setup.service" /etc/systemd/system/gaming-setup.service
-	systemctl enable gaming-setup
+	if [[ $INIT == systemd ]]; then
+		install -m644 "$files/gaming-setup.service" /etc/systemd/system/gaming-setup.service
+		systemctl enable gaming-setup
+	else
+		install -m755 "$files/gaming-setup.initd" /etc/init.d/gaming-setup
+		rc-update add gaming-setup default
+	fi
 	usermod --append --groups gamemode "$USERNAME"
 }
 
@@ -221,6 +240,41 @@ setup_darkshadow() {
 	grep -q rice- "$home/.config/hypr/hyprland.lua" || die "DarkShadowShell could not be set up"
 }
 
+# What systemd does by itself or with a few "enable"s. Runs after everything is installed.
+setup_openrc() {
+	local service user=/home/$USERNAME/.config/rc/runlevels
+	# Text consoles own the first six screens.
+	sed -i 's/^vt = 1$/vt = 7/' /etc/greetd/config.toml
+	sed -i 's/^DISPLAYMANAGER=.*/DISPLAYMANAGER="greetd"/' /etc/conf.d/display-manager
+	# The same compressed memory that CachyOS's settings give systemd.
+	cat >/etc/conf.d/zram-init <<-'EOF'
+		load_on_start=yes
+		unload_on_stop=yes
+		num_devices=1
+		type0=swap
+		flag0=100
+		size0=$(awk '/^MemTotal/ {print int($2 / 1024)}' /proc/meminfo)
+		algo0=zstd
+	EOF
+	# CachyOS's settings hand DNS to systemd-resolved. A file with the same name here replaces theirs.
+	install -D -m644 /dev/stdin /etc/NetworkManager/conf.d/dns.conf <<<$'[main]\ndns=default'
+	echo 'rc_need=dbus' >/etc/conf.d/scx_loader
+	rc-update add elogind boot
+	for service in dbus sysklogd NetworkManager chronyd zram-init bluetooth power-profiles-daemon scx_loader ananicy-cpp.initd display-manager; do
+		rc-update add "$service" default
+	done
+	# Nothing here is mounted over the network, and without Wi-Fi this would wait for it.
+	rc-update --quiet delete netmount default || true
+
+	# Sound and the desktop share one message bus per user. It is in "boot" because logging in waits for that.
+	mkdir -p "$user"/{boot,default}
+	ln -sf /etc/user/init.d/dbus "$user/boot/"
+	ln -sf /etc/user/init.d/{pipewire,pipewire-pulse,wireplumber} "$user/default/"
+	chown -R "$USERNAME:" "/home/$USERNAME/.config"
+	# shellcheck disable=SC2016 # expanded at login
+	echo '[ ! -S "$XDG_RUNTIME_DIR/bus" ] || export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"' >/etc/profile.d/session-bus.sh
+}
+
 # When an installation continues, all of this runs again, and Portage skips what is already installed.
 in_chroot() {
 	set +u; source /etc/profile; set -u
@@ -229,11 +283,17 @@ in_chroot() {
 	ln -sf "../usr/share/zoneinfo/$TIMEZONE" /etc/localtime
 	grep -qxF "$LOCALE UTF-8" /etc/locale.gen || echo "$LOCALE UTF-8" >>/etc/locale.gen
 	locale-gen
-	echo "LANG=$LOCALE" >/etc/locale.conf
-	# The console names some layouts differently; systemd ships the translation table.
-	echo "KEYMAP=$(awk -v x="$XKB" '$2 == x {print $1; found=1; exit} END {if (!found) print "us"}' /usr/share/systemd/kbd-model-map)" >/etc/vconsole.conf
 	echo "$HOST" >/etc/hostname
-	systemd-machine-id-setup
+	if [[ $INIT == systemd ]]; then
+		echo "LANG=$LOCALE" >/etc/locale.conf
+		echo "KEYMAP=$(console_keymap)" >/etc/vconsole.conf
+		systemd-machine-id-setup
+	else
+		echo "LANG=$LOCALE" >/etc/env.d/02locale
+		env-update
+		sed -i "s/^keymap=.*/keymap=\"$(console_keymap)\"/" /etc/conf.d/keymaps
+		dbus-uuidgen --ensure=/etc/machine-id
+	fi
 
 	# Compiling needs about 2 GB of memory per job. More jobs than that can make the computer run out.
 	local jobs=$((($(awk '/^MemTotal/ {print $2}' /proc/meminfo) / 1024 ** 2 + 1) / 2)) threads
@@ -266,6 +326,7 @@ in_chroot() {
 	local sets=(@desktop-base)
 	if [[ $DESKTOP != oxwm ]]; then sets+=(@desktop-hyprland "@shell-$DESKTOP_SHELL"); fi
 	if [[ $DESKTOP != hyprland ]]; then sets+=(@desktop-oxwm); fi
+	if [[ $INIT == openrc ]]; then sets+=(@desktop-openrc); fi
 	step "Installing the desktop"
 	pkg --noreplace "${sets[@]}"
 	if grep -q GenuineIntel /proc/cpuinfo; then pkg --noreplace sys-firmware/intel-microcode; fi # AMD's is in linux-firmware
@@ -286,7 +347,7 @@ in_chroot() {
 	ln -sf "$files"/gentoo-{update,setup,hello} /usr/local/bin/
 	mkdir -p /usr/local/share/applications
 	ln -sf "$files"/gentoo-{optimize,hello}.desktop /usr/local/share/applications/
-	install -m644 "$files/gentoo-optimize.service" /etc/systemd/system/gentoo-optimize.service
+	if [[ $INIT == systemd ]]; then install -m644 "$files/gentoo-optimize.service" /etc/systemd/system/gentoo-optimize.service; fi
 	grub-install --target=x86_64-efi --efi-directory=/efi --removable
 	if [[ -d /sys/firmware/efi/efivars ]]; then
 		grub-install --target=x86_64-efi --efi-directory=/efi --bootloader-id=Gentoo
@@ -319,6 +380,7 @@ in_chroot() {
 			waybar)
 				cp -r "$files/waybar" "$config/"
 				cp /usr/share/hypr/{hyprlock,hypridle}.conf "$config/hypr/"
+				if [[ $INIT == openrc ]]; then sed -i 's/systemctl suspend/loginctl suspend/' "$config/hypr/hypridle.conf"; fi
 				;;
 		esac
 		if [[ $DESKTOP_SHELL != darkshadow ]]; then cp "$files/shell/$DESKTOP_SHELL.lua" "$config/hypr/shell.lua"; fi
@@ -354,6 +416,7 @@ in_chroot() {
 		user = "greetd"
 	EOF
 	install -d -o greetd -g greetd /var/cache/tuigreet
+	if [[ $INIT == openrc ]]; then setup_openrc; return; fi
 	# systemd points /etc/resolv.conf at systemd-resolved at every boot, so without it nothing resolves.
 	# scx_loader only waits for scxctl; it changes nothing by itself.
 	systemctl enable scx_loader greetd NetworkManager systemd-resolved bluetooth power-profiles-daemon ananicy-cpp systemd-timesyncd fstrim.timer
@@ -405,7 +468,8 @@ main() {
 	arch-chroot "$mnt" env "${env[@]}" bash /var/db/repos/gentoo-auto-installer/install.sh --chroot
 	# Set last and already hashed, so the password itself is never on disk or in a process list.
 	printf '%s\n' "$USERNAME:$hash" "root:$root_hash" | arch-chroot "$mnt" chpasswd --encrypted
-	ln -sf ../run/systemd/resolve/stub-resolv.conf "$mnt/etc/resolv.conf"
+	rm -f "$mnt/etc/resolv.conf" # NetworkManager writes it, or systemd-resolved
+	if [[ $INIT == systemd ]]; then ln -s ../run/systemd/resolve/stub-resolv.conf "$mnt/etc/resolv.conf"; fi
 	# Kept for the next computer: a settings file without the passwords and the disk.
 	printf '%s\n' "${env[@]}" >"$mnt$conf"
 	cp "$log" "$mnt/var/log/"

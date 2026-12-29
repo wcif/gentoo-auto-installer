@@ -13,7 +13,18 @@ as_tester() {
 		DISPLAY=:0 WAYLAND_DISPLAY=wayland-1 HOME=/home/tester PATH="/home/tester/.local/bin:$PATH" \
 		HYPRLAND_INSTANCE_SIGNATURE="$(basename /run/user/1000/hypr/*)" "$@"
 }
-shell=$(cat /etc/ci-shell)
+shell=$(cat /etc/ci-shell) init=$(cat /etc/ci-init)
+if [[ $init == openrc ]]; then
+	logs() { tail -n "$1" /var/log/messages; }
+	failed_services() { rc-status --crashed; }
+	service() { rc-service "$@"; }
+	optimize=(gentoo-update optimize) login=display-manager
+else
+	logs() { journalctl -b --no-pager | tail -n "$1"; }
+	failed_services() { systemctl --failed --no-legend; }
+	service() { systemctl "$2" "$1"; }
+	optimize=(systemctl start gentoo-optimize) login=greetd
+fi
 root=$(findmnt -no FSROOT /)
 boot=$(($(cat /home/ci-boot 2>/dev/null || echo 0) + 1))
 echo "$boot" >/home/ci-boot
@@ -25,9 +36,10 @@ case $boot in
 	sleep 45
 	check "installation was finished and its settings kept" bash -c 'grep -x USERNAME=tester /etc/gentoo-auto-installer.conf && [[ ! -e /.unfinished ]]'
 	check "CachyOS kernel is running" grep cachyos /proc/version
-	for unit in greetd NetworkManager ananicy-cpp; do check "$unit is running" systemctl is-active "$unit"; done
+	check "$init runs the computer" grep -xE "$([[ $init == openrc ]] && echo init || echo systemd)" /proc/1/comm
+	for program in greetd NetworkManager ananicy-cpp scx_loader; do check "$program is running" pgrep -x "$program"; done
 	check "network works" curl -fsS https://distfiles.gentoo.org
-	[[ ! -e /home/ci-failed ]] || { ls -l /etc/resolv.conf; ip -brief addr; resolvectl status; }
+	[[ ! -e /home/ci-failed ]] || { ls -l /etc/resolv.conf; ip -brief addr; cat /etc/resolv.conf; logs 60; }
 	check "Hyprland accepts its config" runuser -u tester -- env XDG_RUNTIME_DIR=/tmp Hyprland --verify-config -c /home/tester/.config/hypr/hyprland.lua
 	check "Hyprland is running" pgrep -x Hyprland
 	case $shell in
@@ -44,8 +56,8 @@ case $boot in
 		;;
 	waybar)
 		bar=waybar
-		check "status bar has the Wi-Fi menu" bash -c 'runuser -u tester -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus busctl --user \
-			get-property org.kde.StatusNotifierWatcher /StatusNotifierWatcher org.kde.StatusNotifierWatcher RegisteredStatusNotifierItems | grep nm'
+		check "status bar has the Wi-Fi menu" bash -c 'runuser -u tester -- gdbus call --address unix:path=/run/user/1000/bus --dest org.kde.StatusNotifierWatcher \
+			--object-path /StatusNotifierWatcher --method org.freedesktop.DBus.Properties.Get org.kde.StatusNotifierWatcher RegisteredStatusNotifierItems | grep nm'
 		internet_menu=(foot nmtui)
 		;;
 	esac
@@ -57,13 +69,15 @@ case $boot in
 	check "password windows ask for the user's own password" bash -c 'runuser -u tester -- script -qec "timeout 5 pkexec true" /dev/null </dev/null | grep -i "authenticating as: tester"'
 	check "apps can save passwords" as_tester timeout 30 bash -c 'echo -n secret | secret-tool store --label=ci ci test && secret-tool lookup ci test | grep -x secret'
 	check "nothing asks for a keyring password" test -z "$(pgrep -f 'gcr.*prompter')"
+	check "sound works" as_tester timeout 10 wpctl status
+	check "the clock is set from the internet" pgrep -x "chronyd|systemd-timesyn"
 	check "memory compression is on" bash -c 'sysctl -n vm.swappiness | grep -x 150 && swapon --show | grep zram'
 	check "the CachyOS kernel schedules by itself until asked" grep disabled /sys/kernel/sched_ext/state
 	# While ananicy-cpp runs too, because both influence which program gets the processor.
 	check "the scheduler can be swapped" bash -c 'scxctl start --sched bpfland && sleep 20 && grep enabled /sys/kernel/sched_ext/state'
 	check "the scheduler can be swapped back" bash -c 'scxctl stop && sleep 2 && grep disabled /sys/kernel/sched_ext/state'
 	scxctl get
-	journalctl -b --no-pager -u scx_loader -u ananicy-cpp | tail -n 15
+	logs 2000 | grep -E 'scx_loader|ananicy' | tail -n 15
 	screenshot hyprland
 	check "fastfetch works" fastfetch
 	as_tester timeout 10 foot &
@@ -87,11 +101,11 @@ case $boot in
 	sleep 10
 	screenshot internet
 	wait
-	echo "--- failed services"; systemctl --failed --no-legend
+	echo "--- failed services"; failed_services
 	echo "--- packages compiled during the install"
 	grep -oP '(?<=Compiling/Merging \()[^)]+' /var/log/emerge.log | sort -u
 	if [[ -e /home/ci-failed || $shell == darkshadow ]]; then
-		journalctl -b --no-pager _UID=1000 | tail -n 80
+		logs 150
 		tail -n 40 /home/tester/.cache/noctalia/noctalia.log /home/tester/.cache/rice/*.log
 	fi
 
@@ -139,21 +153,22 @@ case $boot in
 	fi
 	if [[ $shell == waybar ]]; then
 		date
-		check "Optimize my system finished" systemctl start gentoo-optimize
+		check "Optimize my system finished" "${optimize[@]}"
 		date
-		journalctl -b --no-pager -o cat -u gentoo-optimize | cut -c1-200 | tail -n 80
+		cut -c1-200 /var/log/gentoo-optimize.log | tail -n 80
 		cat /etc/portage/package.env/optimize
 		for package in dev-lang/python app-arch/zstd app-arch/xz-utils media-libs/mesa media-video/ffmpeg gui-wm/hyprland; do
 			check "$package is made for this processor" bash -c "grep -e -march=native /var/db/pkg/$package-[0-9]*/CFLAGS"
 		done
-		systemctl restart greetd
+		service "$login" restart
 		sleep 30
 		check "Hyprland runs after optimizing" pgrep -x Hyprland
 		screenshot optimized
 		check "the gaming apps can be added later" gentoo-setup gaming
-		check "the gaming apps download" systemctl is-active gaming-setup
+		check "the gaming apps download" pgrep -f /usr/local/bin/gaming-setup
 		check "tester may use GameMode" bash -c 'id -nG tester | grep -w gamemode'
-		systemctl disable --now gaming-setup
+		service gaming-setup stop; pkill -f /usr/local/bin/gaming-setup
+		touch /var/lib/gaming-setup-done
 		if ! gentoo-setup kernel gentoo >/home/ci-kernel.log 2>&1; then echo "FAIL: gentoo-setup kernel"; touch /home/ci-failed; tail -n 40 /home/ci-kernel.log; fi
 	fi
 	sed -i 's|start-hyprland|startx /usr/bin/oxwm|' /etc/greetd/config.toml
@@ -165,7 +180,7 @@ case $boot in
 	check "OXWM accepts its config" runuser -u tester -- oxwm --validate /home/tester/.config/oxwm/config.lua
 	check "OXWM is running" pgrep -x oxwm
 	check "OXWM started its helper apps" pgrep -x dunst
-	[[ ! -e /home/ci-failed ]] || journalctl -b --no-pager -u greetd | tail -n 40
+	[[ ! -e /home/ci-failed ]] || logs 60
 	screenshot oxwm
 	end
 	;;

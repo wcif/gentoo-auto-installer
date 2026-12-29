@@ -1,5 +1,6 @@
 #!/bin/bash
-# Runs inside the gentoo/stage3:amd64-desktop-systemd container. Compiles what Gentoo does not prebuild,
+# Runs inside the gentoo/stage3:amd64-desktop-systemd container, and then once more inside the openrc one, where
+# "openrc" as argument makes it use the recipes of the first run. Compiles what Gentoo does not prebuild,
 # with the same settings the installer uses, into /var/cache/binpkgs.
 set -euo pipefail
 # Index whatever finished, so one failing package does not throw away hours of the others.
@@ -19,16 +20,17 @@ emerge --quiet-build --oneshot dev-vcs/git
 # Codeberg has outages, so fall back to the copy saved by the last build. The installer always uses that copy.
 sync_repo() { for _ in {1..10}; do if emaint sync --repo "$1"; then return; fi; sleep 30; done; return 1; }
 saved=/var/cache/binpkgs/repos.tar.gz overlays=(hyproverlay CachyOS-kernels guru)
-if sync_repo hyproverlay && sync_repo CachyOS-kernels && sync_repo guru; then
+if [[ ${1:-} != openrc ]] && sync_repo hyproverlay && sync_repo CachyOS-kernels && sync_repo guru; then
 	tar -czf "$saved" -C /var/db/repos "${overlays[@]}"
 else
-	echo "Using the recipes saved by the last build"
+	echo "Using the recipes saved before"
 	rm -rf /var/db/repos/{hyproverlay,CachyOS-kernels,guru}
 	tar -xzf "$saved" -C /var/db/repos
 fi
 
 build --update --deep --newuse @world
 desktop=(@desktop-base @desktop-hyprland @desktop-oxwm @gaming @shell-{noctalia,darkshadow,waybar})
+if [[ ${1:-} == openrc ]]; then desktop+=(@desktop-openrc); fi
 build "${desktop[@]}" || {
 	# List every missing setting at once instead of one per run.
 	emerge --pretend --quiet --autounmask=y --autounmask-backtrack=y --backtrack=100 "${desktop[@]}" || true

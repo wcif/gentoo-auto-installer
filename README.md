@@ -18,6 +18,10 @@ To keep Windows or another Linux, back up first, then shrink one of its partitio
 
 Needs a processor with AVX2 (Intel from 2013, AMD from 2015).
 
+### systemd or OpenRC
+
+The init system starts everything when the computer turns on. **systemd** is the default and the best tested. **OpenRC** is Gentoo's own, simpler one. Everything here works with both, and both are downloaded ready-made. It cannot be changed after installing.
+
 ### Install without the window
 
 The installer keeps your choices in `/etc/gentoo-auto-installer.conf` on the installed system. Copy that file and add these lines, and another computer installs without any questions. **`MODE=erase` deletes everything on that disk without asking.**
@@ -72,7 +76,7 @@ The kernel you did not choose stays installed as a spare: in the boot menu, pick
 
 ## Gaming
 
-Turn on **Gaming apps** in the installer, or add them later in Gentoo Hello, to get Steam, CachyOS Proton, Lutris, Heroic, Discord, MangoHud and GameMode. They download in the background after the first start and can take a while. `systemctl status gaming-setup` shows the progress.
+Turn on **Gaming apps** in the installer, or add them later in Gentoo Hello, to get Steam, CachyOS Proton, Lutris, Heroic, Discord, MangoHud and GameMode. They download in the background after the first start and can take a while. To see whether it is done, open Gentoo Hello or run `flatpak list`.
 
 - **CachyOS Proton:** in Steam, open Settings, Compatibility, and pick **Proton-CachyOS** as the default.
 - **GameMode and the MangoHud overlay:** put this in a game's launch options: `gamemoderun mangohud %command%`

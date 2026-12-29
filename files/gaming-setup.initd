@@ -1,0 +1,17 @@
+#!/sbin/openrc-run
+# gaming-setup.service for OpenRC.
+description="Download the gaming apps"
+command=/bin/bash
+command_args="-c 'until elogind-inhibit --what=idle:sleep --why=Gaming /usr/local/bin/gaming-setup; do sleep 60; done'"
+command_background=yes
+pidfile=/run/gaming-setup.pid
+output_log=/var/log/gaming-setup.log
+error_log=/var/log/gaming-setup.log
+
+depend() {
+	need net dbus
+}
+
+start() {
+	[ -e /var/lib/gaming-setup-done ] || default_start
+}

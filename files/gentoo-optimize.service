@@ -5,7 +5,3 @@ ConditionACPower=true
 [Service]
 Type=oneshot
 ExecStart=/usr/local/bin/gentoo-update optimize
-# Only uses what other programs leave over.
-Nice=19
-CPUSchedulingPolicy=idle
-IOSchedulingClass=idle

@@ -58,7 +58,7 @@ if attempt; then umount "$tmp/m"; fail "erased a mounted disk"; fi
 umount "$tmp/m"
 echo "ok: refuses a disk that is in use"
 
-KERNEL=cachyos DESKTOP=both DESKTOP_SHELL=waybar GAMING=no USERNAME=sam HOST=laptop TIMEZONE=UTC LOCALE=en_US.UTF-8 XKB=de
+INIT=openrc KERNEL=cachyos DESKTOP=both DESKTOP_SHELL=waybar GAMING=no USERNAME=sam HOST=laptop TIMEZONE=UTC LOCALE=en_US.UTF-8 XKB=de
 new_disk 60G; MODE=erase; partition >/dev/null
 partx --update "$DISK"
 mnt=$tmp/m
@@ -92,6 +92,10 @@ mkdir -p "$tmp/src/hyproverlay" "$tmp/repos"; tar -czf "$tmp/repos.tar.gz" -C "$
 (release=file://$tmp; fetch_overlays "$tmp/repos"); [[ -d $tmp/repos/hyproverlay ]] || fail "recipes were not unpacked"
 if (release=file://$tmp/missing; fetch_overlays "$tmp/repos") >/dev/null 2>&1; then fail "ignored a failed download"; fi
 echo "ok: gets the recipes, and stops before the disk if it cannot"
+
+keymaps=$(for XKB in us de gb tr ru e; do console_keymap; done)
+[[ $keymaps == $'us\nde\nuk\ntrq\nus\nus' ]] || fail "wrong console keyboards: $keymaps"
+echo "ok: knows the console's keyboard names"
 
 PCI_ROOT=$tmp/pci
 gpu() { # expected-driver expected-other vendor:device...

@@ -44,7 +44,10 @@ jobs:
           rm -rf flat
       - name: Build
         id: build
-        run: docker run --rm --privileged -v "$PWD:/repo:ro" -v "$PWD/pkgs:/var/cache/binpkgs" gentoo/stage3:amd64-desktop-systemd bash /repo/ci/build-packages.sh
+        run: |
+          for init in systemd openrc; do
+            docker run --rm --privileged -v "$PWD:/repo:ro" -v "$PWD/pkgs:/var/cache/binpkgs" gentoo/stage3:amd64-desktop-$init bash /repo/ci/build-packages.sh $init
+          done
       - name: Publish
         if: always() && steps.build.outcome != 'skipped' # publishing half a download would delete the rest
         run: |
@@ -60,6 +63,7 @@ jobs:
       fail-fast: false
       matrix:
         shell: [noctalia, darkshadow, waybar]
+        init: [systemd, openrc]
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -72,7 +76,7 @@ jobs:
           sudo mkdir -p /usr/share/openpgp-keys
           docker run --rm gentoo/stage3:amd64-desktop-systemd cat /usr/share/openpgp-keys/gentoo-release.asc | sudo tee /usr/share/openpgp-keys/gentoo-release.asc >/dev/null
       - name: Install and boot
-        run: sudo ci/boot-test.sh ${{ matrix.shell }}
+        run: sudo ci/boot-test.sh ${{ matrix.shell }} ${{ matrix.init }}
       - name: Convert screenshots
         if: always()
         run: |
@@ -81,5 +85,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: screenshots-${{ matrix.shell }}
+          name: screenshots-${{ matrix.shell }}-${{ matrix.init }}
           path: "*.png"

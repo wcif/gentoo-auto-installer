@@ -39,11 +39,11 @@ scheduler)
 	[[ ${2:-} == default || (${2:-} =~ ^[a-z0-9]+$ && -x /usr/bin/scx_$2) ]] || die "There is no scheduler called ${2:-}"
 	sed -i '/^default_sched *=/d' "$config"
 	if [[ $2 != default ]]; then sed -i "1i default_sched = \"scx_$2\"" "$config"; fi
-	systemctl restart scx_loader
+	service scx_loader restart
 	;;
 gaming)
 	setup_gaming
-	systemctl start gaming-setup
+	service gaming-setup start
 	sed -i 's/^GAMING=.*/GAMING=yes/' "$conf"
 	echo "The gaming apps download in the background. Log out and in once before you play."
 	;;

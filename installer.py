@@ -14,6 +14,7 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Adw, GLib, GObject, Gtk  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
+INITS = [("systemd", "systemd"), ("OpenRC", "openrc")]
 KERNELS = [("CachyOS (fastest)", "cachyos"), ("Gentoo", "gentoo")]
 DESKTOPS = [("Hyprland (Wayland)", "hyprland"), ("OXWM (X11)", "oxwm"), ("Both, choose at login", "both")]
 SHELLS = [("Noctalia", "noctalia"), ("DarkShadowShell", "darkshadow"), ("Waybar (simple)", "waybar")]
@@ -166,6 +167,8 @@ class Window(Adw.ApplicationWindow):
         self.shell.set_subtitle("The bar, app launcher, Wi-Fi menu, notifications and lock screen")
         self.desktop.connect("notify::selected", lambda *_: self.shell.set_sensitive(self.desktop.value() != "oxwm"))
         self.kernel = self.combo(system, "Kernel", KERNELS)
+        self.init = self.combo(system, "Init system", INITS)
+        self.init.set_subtitle("Starts everything when the computer turns on. If unsure, keep systemd.")
         self.gaming = Adw.SwitchRow(
             title="Gaming apps", subtitle="Steam, CachyOS Proton, Lutris, Heroic, Discord, MangoHud and GameMode. "
                                           "Several GB, downloaded in the background after the first start.")
@@ -221,7 +224,7 @@ class Window(Adw.ApplicationWindow):
 
     def read_form(self):
         return {
-            "DISK": self.disk.value(), "MODE": self.mode.value(), "KERNEL": self.kernel.value(),
+            "DISK": self.disk.value(), "MODE": self.mode.value(), "INIT": self.init.value(), "KERNEL": self.kernel.value(),
             "DESKTOP": self.desktop.value(), "DESKTOP_SHELL": self.shell.value(),
             "GAMING": "yes" if self.gaming.get_active() else "no",
             "USERNAME": self.username.get_text(), "HOST": self.host.get_text(),

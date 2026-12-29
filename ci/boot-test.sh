@@ -1,10 +1,10 @@
 #!/bin/bash
-# boot-test.sh SHELL: installs onto a virtual disk with install.sh, boots it in a VM and checks what comes up.
+# boot-test.sh SHELL INIT: installs onto a virtual disk with install.sh, boots it in a VM and checks what comes up.
 # Only the run with Noctalia installs the gaming apps, only the others give root its own password, and only Waybar's
 # tests "Optimize my system". The three also start the installer in three different ways.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-img=/mnt/disk.img shell=$1
+img=/mnt/disk.img shell=$1 init=$2
 if [[ $shell == noctalia ]]; then
 	GAMING=yes passwords=ci-password root_password=ci-password screenshots=(hyprland hello fastfetch internet steam oxwm)
 else
@@ -14,7 +14,7 @@ if [[ $shell == waybar ]]; then screenshots=(hyprland hello fastfetch internet o
 truncate -s 60G "$img"
 DISK=$(losetup --find --show --partscan "$img")
 log=/var/log/gentoo-install.log
-printf '%s\n' DISK="$DISK" MODE=erase KERNEL=cachyos DESKTOP=both GAMING="$GAMING" DESKTOP_SHELL="$shell" USERNAME=tester \
+printf '%s\n' DISK="$DISK" MODE=erase INIT="$init" KERNEL=cachyos DESKTOP=both GAMING="$GAMING" DESKTOP_SHELL="$shell" USERNAME=tester \
 	HOST=gentoo-test TIMEZONE=UTC LOCALE=en_US.UTF-8 XKB=us >/tmp/settings
 case $shell in
 	noctalia) ./install.sh /tmp/settings <<<"$passwords" ;;
@@ -44,16 +44,21 @@ sed -i 's|^command = .*|command = "/usr/local/bin/ci-login start-hyprland"|' /mn
 install -m755 ci/login.py /mnt/test/usr/local/bin/ci-login
 install -m755 ci/vm-report.sh /mnt/test/usr/local/bin/ci-report
 echo "$shell" >/mnt/test/etc/ci-shell
+echo "$init" >/mnt/test/etc/ci-init
 echo "$root_password" >/mnt/test/etc/ci-root-password
-cat >/mnt/test/etc/systemd/system/ci-report.service <<-EOF
-	[Service]
-	ExecStart=/usr/local/bin/ci-report
-	StandardOutput=tty
-	TTYPath=/dev/ttyS1
-	[Install]
-	WantedBy=multi-user.target
-EOF
-systemctl --root=/mnt/test enable ci-report
+if [[ $init == openrc ]]; then
+	printf '%s\n' '#!/bin/sh' 'setsid --fork /usr/local/bin/ci-report >/dev/ttyS1 2>&1 </dev/null' | install -m755 /dev/stdin /mnt/test/etc/local.d/ci-report.start
+else
+	cat >/mnt/test/etc/systemd/system/ci-report.service <<-EOF
+		[Service]
+		ExecStart=/usr/local/bin/ci-report
+		StandardOutput=tty
+		TTYPath=/dev/ttyS1
+		[Install]
+		WantedBy=multi-user.target
+	EOF
+	systemctl --root=/mnt/test enable ci-report
+fi
 umount /mnt/test
 losetup -d "$DISK"
 

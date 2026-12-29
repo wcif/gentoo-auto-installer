@@ -4,22 +4,26 @@
 # gentoo-update rollback   after booting a snapshot from the boot menu: make it the system again
 set -euo pipefail
 
+on_battery() { grep -qsx Discharging /sys/class/power_supply/BAT*/status; }
+
 # The "Optimize my system" app: runs optimize in the background and tells how it went.
 if [[ ${1:-} == button ]]; then
 	say() { notify-send --app-name="Optimize my system" "$@"; }
-	systemd-ac-power || { say "Plug in the charger first" "This takes a while and uses a lot of power."; exit; }
+	! on_battery || { say "Plug in the charger first" "This takes a while and uses a lot of power."; exit; }
 	say "Optimizing your system" "This can take an hour or more. You can keep using the computer."
-	if systemctl start gentoo-optimize; then
+	optimize=(pkexec /usr/local/bin/gentoo-update optimize)
+	if command -v systemctl >/dev/null; then optimize=(systemctl start gentoo-optimize); fi
+	if "${optimize[@]}"; then
 		say "Your system is optimized" "Restart to use everything new."
 	else
-		say "Optimizing did not finish" "Your programs still work. To see why: journalctl -u gentoo-optimize"
+		say "Optimizing did not finish" "Your programs still work. The reason is in /var/log/gentoo-optimize.log"
 	fi
 	exit
 fi
 
 ((EUID == 0)) || exec sudo "$0" "$@"
 # Hyprland puts an idle computer to sleep, which must not happen halfway through an update.
-[[ -v KEPT_AWAKE ]] || KEPT_AWAKE=1 exec systemd-inhibit --what=idle:sleep --why="The system is updating" "$0" "$@"
+[[ -v KEPT_AWAKE ]] || KEPT_AWAKE=1 exec "$(command -v systemd-inhibit || command -v elogind-inhibit)" --what=idle:sleep --why="The system is updating" "$0" "$@"
 
 root=$(findmnt -no FSROOT /)
 
@@ -44,6 +48,9 @@ optimized=/etc/portage/package.env/optimize
 # Compiles what is still the prebuilt version, so it can be repeated and an update only costs what it changed.
 optimize() {
 	local cpv cp failed=0
+	exec > >(tee /var/log/gentoo-optimize.log) 2>&1
+	# Only uses what other programs leave over.
+	renice --priority 19 $$ >/dev/null; ionice --class idle --pid $$; chrt --idle --pid 0 $$
 	for cpv in $(for cp in dev-lang/python app-arch/zstd app-arch/xz-utils media-libs/mesa media-video/ffmpeg gui-wm/hyprland; do
 		portageq match / "$cp"
 	done); do
@@ -84,6 +91,10 @@ if [[ -x /usr/local/bin/gaming-setup ]]; then
 	gaming-setup || echo "The gaming apps could not be updated. The rest of the system was."
 fi
 if [[ -e $optimized ]]; then
-	systemctl start --no-block gentoo-optimize
+	if command -v systemctl >/dev/null; then
+		systemctl start --no-block gentoo-optimize
+	elif ! on_battery; then
+		env -u KEPT_AWAKE setsid --fork "$0" optimize &>/dev/null
+	fi
 	echo "The programs you optimized are compiled again in the background if this update replaced them."
 fi

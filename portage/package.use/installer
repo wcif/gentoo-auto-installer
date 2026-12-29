@@ -3,7 +3,6 @@ media-libs/mesa vulkan
 media-video/pipewire sound-server
 app-admin/cachyos-settings zram
 gui-apps/waybar network tray wifi
-app-admin/ananicy-cpp systemd
 # Required by os-prober, Firefox and Thunar.
 sys-boot/grub mount
 media-libs/libvpx postproc
