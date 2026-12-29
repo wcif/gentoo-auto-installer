@@ -29,7 +29,9 @@ kernel)
 	pkg --noreplace "sys-kernel/$KERNEL-kernel-bin"
 	sed -i '/^GRUB_TOP_LEVEL=/d' /etc/default/grub
 	# Looked up each time the boot menu is written, so an update starts its new kernel.
-	echo "GRUB_TOP_LEVEL=\$(ls -v /boot/kernel-*$KERNEL* | tail -n1)" >>/etc/default/grub
+	image=kernel
+	if [[ $INIT == openrc ]]; then image=vmlinuz; fi
+	echo "GRUB_TOP_LEVEL=\$(ls -v /boot/$image-*$KERNEL* | grep -v 'old$' | tail -n1)" >>/etc/default/grub
 	grub-mkconfig -o /boot/grub/grub.cfg
 	sed -i "s/^KERNEL=.*/KERNEL=$KERNEL/" "$conf"
 	echo "Restart to use the $KERNEL kernel."

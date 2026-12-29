@@ -258,7 +258,13 @@ setup_openrc() {
 	EOF
 	# CachyOS's settings hand DNS to systemd-resolved. A file with the same name here replaces theirs.
 	install -D -m644 /dev/stdin /etc/NetworkManager/conf.d/dns.conf <<<$'[main]\ndns=default'
-	echo 'rc_need=dbus' >/etc/conf.d/scx_loader
+	# Without the cleanup, the scheduler it started keeps running when the service stops.
+	printf '%s\n' rc_need=dbus rc_cgroup_cleanup=yes >/etc/conf.d/scx_loader
+	# Gentoo unlocks the saved passwords before the login has its runtime folder, so no app finds them. Unlock them
+	# after it, and only once: the user's services would start a second, locked copy.
+	sed -i '/^session/d' /etc/pam.d/greetd
+	printf '%s\n' 'session include system-login' 'session optional pam_gnome_keyring.so auto_start' >>/etc/pam.d/greetd
+	sed -i 's/system-local-login/system-login/' /etc/pam.d/openrc-user
 	rc-update add elogind boot
 	for service in dbus sysklogd NetworkManager chronyd zram-init bluetooth power-profiles-daemon scx_loader ananicy-cpp.initd display-manager; do
 		rc-update add "$service" default

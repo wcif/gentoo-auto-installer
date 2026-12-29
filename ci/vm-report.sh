@@ -19,7 +19,7 @@ as_tester() {
 }
 shell=$(cat /etc/ci-shell) init=$(cat /etc/ci-init)
 if [[ $init == openrc ]]; then
-	logs() { tail -n "$1" /var/log/messages; }
+	logs() { tail -n "$1" /var/log/auth.log; grep -v ' kernel: ' /var/log/syslog | tail -n "$1"; }
 	failed_services() { rc-status --crashed; }
 	service() { rc-service "$@"; }
 	optimize=(gentoo-update optimize) login=display-manager

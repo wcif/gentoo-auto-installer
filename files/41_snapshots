@@ -6,9 +6,12 @@ source /etc/default/grub
 
 entries=$(
 	for snap in $(printf '%s\n' /.snapshots/* | grep -v fresh-install | sort -r) /.snapshots/fresh-install; do
-		kernel=$(printf '%s\n' "$snap"/boot/kernel-* | sort -V | tail -n1)
+		[[ -d $snap/boot ]] || continue
+		# OpenRC systems call it vmlinuz, and keep a replaced one as .old.
+		kernel=$(find "$snap/boot" -maxdepth 1 \( -name 'kernel-*' -o -name 'vmlinuz-*' \) ! -name '*.old' | sort -V | tail -n1)
 		[[ -f $kernel ]] || continue
-		name=${snap##*/} title="before the update on ${snap##*/}" version=${kernel##*/kernel-}
+		name=${snap##*/} title="before the update on ${snap##*/}"
+		version=${kernel##*/} version=${version#*-}
 		[[ $name != fresh-install ]] || title="right after installing"
 		dir=/@snapshots/$name/boot
 		# Processor microcode, when present, has to load before the main image.
@@ -20,7 +23,7 @@ entries=$(
 			menuentry "Gentoo as it was $title" {
 				insmod btrfs
 				search --no-floppy --fs-uuid --set=root $uuid
-				linux $dir/kernel-$version root=UUID=$uuid rootflags=subvol=@snapshots/$name rw ${GRUB_CMDLINE_LINUX_DEFAULT:-}
+				linux $dir/${kernel##*/} root=UUID=$uuid rootflags=subvol=@snapshots/$name rw ${GRUB_CMDLINE_LINUX_DEFAULT:-}
 				initrd$images
 			}
 		EOF
