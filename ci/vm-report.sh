@@ -3,7 +3,11 @@
 # snapshot, change the system and boot the snapshot. Second: roll back. Third: check that the change is gone,
 # run a real update and switch the automatic login to OXWM. Fourth: check OXWM, on the updated system.
 # State lives in /home because that is not part of snapshots.
-check() { if "${@:2}" >/dev/null 2>&1; then echo "ok: $1"; else echo "FAIL: $1"; touch /home/ci-failed; fi; }
+check() {
+	if "${@:2}" >/home/ci-check.log 2>&1; then echo "ok: $1"; return; fi
+	echo "FAIL: $1"; touch /home/ci-failed
+	tail -n 40 /home/ci-check.log | cut -c1-300
+}
 end() { if [[ -e /home/ci-failed ]]; then echo "CI-RESULT: fail"; else echo "CI-RESULT: pass"; fi; exit; }
 # Leaves boot-test.sh, which looks every five seconds, time to take the picture.
 screenshot() { echo "CI-SCREENSHOT-$1"; sleep 10; }
