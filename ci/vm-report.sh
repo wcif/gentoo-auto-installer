@@ -70,6 +70,13 @@ case $boot in
 	sleep 6
 	check "the terminal opens fish" pgrep -u tester -x fish
 	wait
+	check "a scheduler can be chosen for every start" bash -c 'gentoo-setup scheduler bpfland && sleep 20 && grep enabled /sys/kernel/sched_ext/state'
+	as_tester timeout 25 gentoo-hello &
+	sleep 12
+	check "Gentoo Hello is running" pgrep -u tester -f bin/gentoo-hello
+	screenshot hello
+	wait
+	check "the kernel's own scheduler can be chosen again" bash -c 'gentoo-setup scheduler default && sleep 5 && grep disabled /sys/kernel/sched_ext/state'
 	check "Flathub is set up" bash -c 'flatpak remotes | grep flathub'
 	check "the fresh install is in the boot menu" grep 'right after installing' /boot/grub/grub.cfg
 	as_tester timeout 25 foot sh -c 'fastfetch; sleep 25' &
@@ -143,12 +150,18 @@ case $boot in
 		sleep 30
 		check "Hyprland runs after optimizing" pgrep -x Hyprland
 		screenshot optimized
+		check "the gaming apps can be added later" gentoo-setup gaming
+		check "the gaming apps download" systemctl is-active gaming-setup
+		check "tester may use GameMode" bash -c 'id -nG tester | grep -w gamemode'
+		systemctl disable --now gaming-setup
+		if ! gentoo-setup kernel gentoo >/home/ci-kernel.log 2>&1; then echo "FAIL: gentoo-setup kernel"; touch /home/ci-failed; tail -n 40 /home/ci-kernel.log; fi
 	fi
 	sed -i 's|start-hyprland|startx /usr/bin/oxwm|' /etc/greetd/config.toml
 	reboot
 	;;
 4)
 	sleep 30
+	[[ $shell != waybar ]] || check "the Gentoo kernel starts after choosing it" grep gentoo /proc/sys/kernel/osrelease
 	check "OXWM accepts its config" runuser -u tester -- oxwm --validate /home/tester/.config/oxwm/config.lua
 	check "OXWM is running" pgrep -x oxwm
 	check "OXWM started its helper apps" pgrep -x dunst

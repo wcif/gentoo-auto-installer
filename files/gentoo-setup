@@ -1,0 +1,61 @@
+#!/bin/bash
+# Changes what the installer set up. The Gentoo Hello app runs these.
+# gentoo-setup kernel cachyos|gentoo     start this kernel from now on; the other one stays in the boot menu
+# gentoo-setup scheduler NAME|default    use this scheduler now and at every start
+# gentoo-setup gaming                    add the gaming apps
+# gentoo-setup remove-nvidia             after the NVIDIA card was replaced by another brand
+set -euo pipefail
+((EUID == 0)) || exec sudo "$0" "$@"
+# shellcheck source=install.sh
+source /var/db/repos/gentoo-auto-installer/install.sh
+
+case ${1:-} in
+kernel | gaming | remove-nvidia)
+	load_settings "$conf"
+	exec 9>/run/gentoo-update.lock
+	flock --nonblock 9 || { echo "Waiting for the running update or optimization to finish."; flock 9; }
+	;;
+esac
+detect_nvidia
+
+case ${1:-} in
+kernel)
+	KERNEL=${2:-}
+	[[ $KERNEL == cachyos || $KERNEL == gentoo ]] || die "KERNEL must be cachyos or gentoo"
+	[[ $nvidia == none ]] || die "NVIDIA's driver is built for the kernel you chose while installing, so it cannot be switched."
+	# Both stay installed and updated. The masks keep out every other kernel, which would be compiled.
+	rm -f /etc/portage/package.mask/gentoo-kernel
+	sed '/gentoo-kernel-bin$/d' "$here/portage/package.mask/cachyos-kernel" >/etc/portage/package.mask/cachyos-kernel
+	pkg --noreplace "sys-kernel/$KERNEL-kernel-bin"
+	sed -i '/^GRUB_TOP_LEVEL=/d' /etc/default/grub
+	# Looked up each time the boot menu is written, so an update starts its new kernel.
+	echo "GRUB_TOP_LEVEL=\$(ls -v /boot/kernel-*$KERNEL* | tail -n1)" >>/etc/default/grub
+	grub-mkconfig -o /boot/grub/grub.cfg
+	sed -i "s/^KERNEL=.*/KERNEL=$KERNEL/" "$conf"
+	echo "Restart to use the $KERNEL kernel."
+	;;
+scheduler)
+	config=/etc/scx_loader/config.toml
+	[[ ${2:-} == default || (${2:-} =~ ^[a-z0-9]+$ && -x /usr/bin/scx_$2) ]] || die "There is no scheduler called ${2:-}"
+	sed -i '/^default_sched *=/d' "$config"
+	if [[ $2 != default ]]; then sed -i "1i default_sched = \"scx_$2\"" "$config"; fi
+	systemctl restart scx_loader
+	;;
+gaming)
+	setup_gaming
+	systemctl start gaming-setup
+	sed -i 's/^GAMING=.*/GAMING=yes/' "$conf"
+	echo "The gaming apps download in the background. Log out and in once before you play."
+	;;
+remove-nvidia)
+	[[ $nvidia == none ]] || die "The NVIDIA card is still in the computer."
+	rm -f /etc/portage/package.{use,mask}/nvidia
+	sed -i 's/ nvidia-drm.modeset=1//' /etc/default/grub
+	sed -i '/^hl.env("\(LIBVA_DRIVER_NAME\|__GLX_VENDOR_LIBRARY_NAME\)", "nvidia")$/d' /home/*/.config/hypr/hyprland.lua
+	emerge --deselect x11-drivers/nvidia-drivers
+	emerge --unmerge x11-drivers/nvidia-drivers
+	grub-mkconfig -o /boot/grub/grub.cfg
+	echo "Restart, and then update to get the newest kernel."
+	;;
+*) sed -n '2,/^set/{/^#/p}' "$0" ;;
+esac

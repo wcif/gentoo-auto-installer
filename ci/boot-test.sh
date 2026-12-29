@@ -6,11 +6,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 img=/mnt/disk.img shell=$1
 if [[ $shell == noctalia ]]; then
-	GAMING=yes passwords=ci-password root_password=ci-password screenshots=(hyprland fastfetch internet steam oxwm)
+	GAMING=yes passwords=ci-password root_password=ci-password screenshots=(hyprland hello fastfetch internet steam oxwm)
 else
-	GAMING=no passwords=$'ci-password\nci-root' root_password=ci-root screenshots=(hyprland fastfetch internet oxwm)
+	GAMING=no passwords=$'ci-password\nci-root' root_password=ci-root screenshots=(hyprland hello fastfetch internet oxwm)
 fi
-if [[ $shell == waybar ]]; then screenshots=(hyprland fastfetch internet optimized oxwm); fi
+if [[ $shell == waybar ]]; then screenshots=(hyprland hello fastfetch internet optimized oxwm); fi
 truncate -s 60G "$img"
 DISK=$(losetup --find --show --partscan "$img")
 log=/var/log/gentoo-install.log

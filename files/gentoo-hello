@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+"""Gentoo Hello: one window for updates, the kernel, the scheduler, drivers and the gaming apps.
+The work is done by gentoo-update and gentoo-setup, in a terminal so you can follow it and answer questions."""
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import gi
+
+gi.require_version("Adw", "1")
+gi.require_version("Gtk", "4.0")
+from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
+
+KERNELS = [("CachyOS (fastest)", "cachyos"), ("Gentoo", "gentoo")]
+
+
+def output(*command):
+    """What a command prints, or nothing if it fails."""
+    try:
+        return subprocess.run(command, capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def schedulers(text):
+    """The names in "supported schedulers: ["bpfland", "lavd"]"."""
+    return re.findall(r'"(\w+)"', text)
+
+
+def running_scheduler(text):
+    """From "running Bpfland in Auto mode". "default" is the kernel's own."""
+    match = re.match(r"running (\w+)", text)
+    return match[1].lower() if match else "default"
+
+
+def graphics(text):
+    """(card, driver) pairs from lspci -k."""
+    cards = []
+    for line in text.splitlines():
+        card = re.match(r"\S+ (?:VGA compatible|3D|Display) controller: (.+)", line)
+        if card:
+            cards.append((card[1], None))
+        elif not line[:1].isspace():
+            cards.append(None)  # another device, whose driver is not interesting
+        elif cards and cards[-1] and "Kernel driver in use: " in line:
+            cards[-1] = (cards[-1][0], line.split(": ", 1)[1])
+    return [card for card in cards if card]
+
+
+class Window(Adw.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title="Gentoo Hello", default_width=640, default_height=760)
+        self.toasts = Adw.ToastOverlay()
+        view = Adw.ToolbarView(content=self.toasts)
+        view.add_top_bar(Adw.HeaderBar())
+        self.set_content(view)
+        self.refresh()
+
+    def refresh(self):
+        """Shows how the system is now. Runs again after every change."""
+        page = Adw.PreferencesPage()
+        self.toasts.set_child(page)
+
+        def group(title, description=None):
+            result = Adw.PreferencesGroup(title=title, description=description)
+            page.add(result)
+            return result
+
+        updates = group("Updates")
+        if output("findmnt", "-no", "FSROOT", "/").startswith("/@snapshots/"):
+            self.action(updates, "You started an older snapshot", "Keep it if everything works again.",
+                        "Keep it", "gentoo-update", "rollback")
+        else:
+            self.action(updates, "Update everything", "Takes a snapshot first. To go back, restart and choose "
+                                                      "“Undo an update” in the boot menu.", "Update", "gentoo-update")
+        optimize = self.action(updates, "Optimize my system", "Compiles the most used programs for exactly this "
+                                                              "processor, in the background. Can take an hour or more.",
+                               "Optimize")
+        optimize.connect("clicked", self.optimize)
+
+        settings = dict(line.split("=", 1) for line in
+                        output("cat", "/etc/gentoo-auto-installer.conf").splitlines() if "=" in line)
+        cards = graphics(output("lspci", "-k"))
+        nvidia = any("NVIDIA" in card for card, _ in cards)
+
+        speed = group("Kernel and scheduler", f"Running now: Linux {os.uname().release}")
+        kernel = self.choice(speed, "Kernel", KERNELS, settings.get("KERNEL"),
+                             lambda value: self.terminal("gentoo-setup", "kernel", value))
+        kernel.set_subtitle("Used after the next restart")
+        if nvidia:
+            kernel.set_sensitive(False)
+            kernel.set_subtitle("NVIDIA's driver only works with the one you installed")
+        scheduler = self.choice(
+            speed, "Scheduler", [("The kernel's own", "default"),
+                                 *((name, name) for name in schedulers(output("scxctl", "list")))],
+            running_scheduler(output("scxctl", "get")),
+            lambda value: self.run(["pkexec", "/usr/local/bin/gentoo-setup", "scheduler", value]))
+        scheduler.set_subtitle("Decides what the processor works on. lavd is made for games, bpfland for a smooth desktop.")
+
+        drivers = group("Graphics")
+        for card, driver in cards:
+            drivers.add(Adw.ActionRow(title=GLib.markup_escape_text(card),
+                                      subtitle=f"Uses the {driver} driver" if driver else "No driver is running"))
+        if Path("/etc/portage/package.use/nvidia").exists() and not nvidia:
+            self.action(drivers, "The NVIDIA card is gone", "Its driver holds back the kernel and can break video.",
+                        "Remove the driver", "gentoo-setup", "remove-nvidia")
+
+        gaming = group("Gaming")
+        if settings.get("GAMING") != "yes":
+            self.action(gaming, "Gaming apps", "Steam, CachyOS Proton, Lutris, Heroic, Discord, MangoHud and GameMode. "
+                                               "Several GB.", "Install", "gentoo-setup", "gaming")
+        else:
+            done = Path("/var/lib/gaming-setup-done").exists()
+            gaming.add(Adw.ActionRow(title="Gaming apps", subtitle="Installed. Updates include them." if done else
+                                     "Still downloading in the background"))
+
+    def action(self, group, title, subtitle, label, *command):
+        """A row with a button that runs the command in a terminal."""
+        button = Gtk.Button(label=label, valign=Gtk.Align.CENTER)
+        if command:
+            button.connect("clicked", lambda _b: self.terminal(*command))
+        row = Adw.ActionRow(title=title, subtitle=subtitle, activatable_widget=button)
+        row.add_suffix(button)
+        group.add(row)
+        return button
+
+    def choice(self, group, title, choices, selected, apply):
+        values = [value for _, value in choices]
+        row = Adw.ComboRow(title=title, model=Gtk.StringList.new([label for label, _ in choices]))
+        row.set_selected(values.index(selected) if selected in values else 0)
+        row.connect("notify::selected", lambda *_: apply(values[row.get_selected()]))
+        group.add(row)
+        return row
+
+    def optimize(self, button):
+        """Not waited for, because it can take hours. It sends a notification when it is done."""
+        button.set_sensitive(False)
+        subprocess.Popen(["gentoo-update", "button"])
+
+    def terminal(self, *command):
+        open_in = ["foot"] if os.environ.get("WAYLAND_DISPLAY") else ["alacritty", "-e"]
+        self.run([*open_in, "bash", "-c", '"$@" || echo "It did not work. The reason is above."; '
+                                          'read -rp "Press Enter to close this window."', "-", *command])
+
+    def run(self, command):
+        """Runs without freezing the window. Everything is greyed out meanwhile, so nothing starts twice."""
+        def done(process, result):
+            process.wait_finish(result)
+            self.refresh()
+            if not process.get_successful():
+                self.toasts.add_toast(Adw.Toast(title="Nothing was changed."))
+
+        self.toasts.get_child().set_sensitive(False)
+        try:
+            Gio.Subprocess.new(command, Gio.SubprocessFlags.NONE).wait_async(None, done)
+        except GLib.Error as error:
+            self.refresh()
+            self.toasts.add_toast(Adw.Toast(title=error.message))
+
+
+def self_test():
+    assert schedulers('supported schedulers: ["bpfland", "p2dq"]\n') == ["bpfland", "p2dq"]
+    assert schedulers("") == []
+    assert running_scheduler("running P2DQ in Auto mode\n") == "p2dq"
+    assert running_scheduler("no scx scheduler running\n") == "default"
+    lspci = ("00:01.0 Audio device: AMD Sound\n\tKernel driver in use: snd\n"
+             "01:00.0 VGA compatible controller: AMD Renoir\n\tSubsystem: Lenovo\n\tKernel driver in use: amdgpu\n"
+             "02:00.0 3D controller: NVIDIA GP104\n03:00.0 Network controller: Intel\n\tKernel driver in use: iwlwifi\n")
+    assert graphics(lspci) == [("AMD Renoir", "amdgpu"), ("NVIDIA GP104", None)]
+    print("ok")
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--self-test"]:
+        self_test()
+    else:
+        app = Adw.Application(application_id="io.github.wcif.GentooHello")
+        app.connect("activate", lambda a: (a.get_active_window() or Window(a)).present())
+        app.run()

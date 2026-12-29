@@ -9,6 +9,8 @@ mnt=/mnt/gentoo
 mirror=https://distfiles.gentoo.org/releases/amd64/autobuilds
 release=$(awk '/^sync-uri/ {print $3}' "$here/portage/binrepos.conf/hypr.conf")
 min_gib=40
+files=$here/files
+conf=/etc/gentoo-auto-installer.conf # on the installed system
 log=/var/log/gentoo-install.log # never holds a password, not even hashed
 settings=(KERNEL DESKTOP DESKTOP_SHELL GAMING USERNAME HOST TIMEZONE LOCALE XKB)
 
@@ -196,6 +198,15 @@ detect_nvidia() {
 	done
 }
 
+# Also run by gentoo-setup, on a system that was installed without the gaming apps.
+setup_gaming() {
+	pkg --noreplace @gaming
+	ln -sf "$files/gaming-setup" /usr/local/bin/
+	install -m644 "$files/gaming-setup.service" /etc/systemd/system/gaming-setup.service
+	systemctl enable gaming-setup
+	usermod --append --groups gamemode "$USERNAME"
+}
+
 # Runs DarkShadowShell's own installer as the user. It replaces our Hyprland settings, but keeps their keyboard layout.
 setup_darkshadow() {
 	local home=/home/$USERNAME
@@ -213,7 +224,6 @@ setup_darkshadow() {
 # When an installation continues, all of this runs again, and Portage skips what is already installed.
 in_chroot() {
 	set +u; source /etc/profile; set -u
-	local files=/var/db/repos/gentoo-auto-installer/files
 
 	step "Setting language, time and keyboard"
 	ln -sf "../usr/share/zoneinfo/$TIMEZONE" /etc/localtime
@@ -256,7 +266,6 @@ in_chroot() {
 	local sets=(@desktop-base)
 	if [[ $DESKTOP != oxwm ]]; then sets+=(@desktop-hyprland "@shell-$DESKTOP_SHELL"); fi
 	if [[ $DESKTOP != hyprland ]]; then sets+=(@desktop-oxwm); fi
-	if [[ $GAMING == yes ]]; then sets+=(@gaming); fi
 	step "Installing the desktop"
 	pkg --noreplace "${sets[@]}"
 	if grep -q GenuineIntel /proc/cpuinfo; then pkg --noreplace sys-firmware/intel-microcode; fi # AMD's is in linux-firmware
@@ -272,10 +281,12 @@ in_chroot() {
 		GRUB_DISABLE_OS_PROBER=false
 		GRUB_CMDLINE_LINUX_DEFAULT="quiet nowatchdog zswap.enabled=0$([[ $nvidia != none ]] && echo ' nvidia-drm.modeset=1')"
 	EOF
-	install -m755 "$files/41_snapshots" /etc/grub.d/41_snapshots
-	install -m755 "$files/gentoo-update" /usr/local/bin/gentoo-update
+	# Links, because updates keep this repository in sync with GitHub, and so these get their fixes.
+	ln -sf "$files/41_snapshots" /etc/grub.d/
+	ln -sf "$files"/gentoo-{update,setup,hello} /usr/local/bin/
+	mkdir -p /usr/local/share/applications
+	ln -sf "$files"/gentoo-{optimize,hello}.desktop /usr/local/share/applications/
 	install -m644 "$files/gentoo-optimize.service" /etc/systemd/system/gentoo-optimize.service
-	install -D -m644 "$files/gentoo-optimize.desktop" /usr/local/share/applications/gentoo-optimize.desktop
 	grub-install --target=x86_64-efi --efi-directory=/efi --removable
 	if [[ -d /sys/firmware/efi/efivars ]]; then
 		grub-install --target=x86_64-efi --efi-directory=/efi --bootloader-id=Gentoo
@@ -330,10 +341,8 @@ in_chroot() {
 		setup_darkshadow
 	fi
 	if [[ $GAMING == yes ]]; then
-		install -m755 "$files/gaming-setup" /usr/local/bin/gaming-setup
-		install -m644 "$files/gaming-setup.service" /etc/systemd/system/gaming-setup.service
-		systemctl enable gaming-setup
-		usermod --append --groups gamemode "$USERNAME"
+		step "Setting up the gaming apps"
+		setup_gaming
 	fi
 
 	cat >/etc/greetd/config.toml <<-EOF
@@ -398,7 +407,7 @@ main() {
 	printf '%s\n' "$USERNAME:$hash" "root:$root_hash" | arch-chroot "$mnt" chpasswd --encrypted
 	ln -sf ../run/systemd/resolve/stub-resolv.conf "$mnt/etc/resolv.conf"
 	# Kept for the next computer: a settings file without the passwords and the disk.
-	printf '%s\n' "${env[@]}" >"$mnt/etc/gentoo-auto-installer.conf"
+	printf '%s\n' "${env[@]}" >"$mnt$conf"
 	cp "$log" "$mnt/var/log/"
 	rm "$mnt/.unfinished"
 	# Never deleted, and in the boot menu like the ones before updates.

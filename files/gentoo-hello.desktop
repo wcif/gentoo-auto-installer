@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Gentoo Hello
+Comment=Update, and choose the kernel, scheduler, drivers and gaming apps
+Icon=preferences-system
+Exec=/usr/local/bin/gentoo-hello
+Categories=System;Settings;

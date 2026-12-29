@@ -35,3 +35,6 @@ sys-kernel/linux-firmware
 sys-apps/xdg-desktop-portal-gtk
 sys-kernel/scx-loader
 x11-libs/libnotify
+sys-apps/pciutils
+dev-python/pygobject
+gui-libs/libadwaita

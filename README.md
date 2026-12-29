@@ -64,9 +64,15 @@ The installer asks which one you want. It is the bar, app launcher, Wi-Fi menu, 
 
 For the first and last, the keys are in `~/.config/hypr/hyprland.lua` and `shell.lua` next to it.
 
+## Gentoo Hello
+
+Open **Gentoo Hello** from the app launcher to update, optimize, choose the kernel and scheduler, see your graphics driver and add the gaming apps. It runs `gentoo-update` and `gentoo-setup`, which you can also use in a terminal.
+
+The kernel you did not choose stays installed as a spare: in the boot menu, pick **Advanced options**. With an NVIDIA card the kernel cannot be switched. If you replace an NVIDIA card with an AMD or Intel one, press **Remove the driver**.
+
 ## Gaming
 
-Turn on **Gaming apps** in the installer to get Steam, CachyOS Proton, Lutris, Heroic, Discord, MangoHud and GameMode. They download in the background after the first start and can take a while. `systemctl status gaming-setup` shows the progress.
+Turn on **Gaming apps** in the installer, or add them later in Gentoo Hello, to get Steam, CachyOS Proton, Lutris, Heroic, Discord, MangoHud and GameMode. They download in the background after the first start and can take a while. `systemctl status gaming-setup` shows the progress.
 
 - **CachyOS Proton:** in Steam, open Settings, Compatibility, and pick **Proton-CachyOS** as the default.
 - **GameMode and the MangoHud overlay:** put this in a game's launch options: `gamemoderun mangohud %command%`
@@ -91,7 +97,7 @@ Your files in `/home` are not part of snapshots, so undoing an update never remo
 These are on from the start: the CachyOS kernel, prebuilt programs for modern processors, compressed memory, CachyOS's disk and memory settings, and priorities that keep the program you are using smooth. Two more are up to you:
 
 - **Optimize my system**, in the app launcher, compiles Python, zstd, xz, Mesa, FFmpeg and Hyprland for exactly your processor, in the background. It can take an hour or more. Updates do the same for the ones they replace, while the charger is plugged in. It takes a snapshot first, so you can undo it like an update. After it, do not move the disk to a computer with a different processor.
-- **Another scheduler**, which decides what the processor works on: `scxctl list` shows them, `scxctl start --sched lavd` starts one and `scxctl stop` goes back to the CachyOS kernel's own.
+- **Another scheduler**, which decides what the processor works on. Choose one in Gentoo Hello, and it is used at every start.
 
 ## What comes from where
 
