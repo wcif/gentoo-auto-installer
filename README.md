@@ -12,9 +12,27 @@ Installs Gentoo with [Hyprland](https://hypr.land), [OXWM](https://github.com/to
    git clone https://github.com/wcif/gentoo-auto-installer && ./gentoo-auto-installer/installer.py
    ```
 
+If the installation stops, for example because the internet went away, press **Try again**. After a restart, open the installer again and choose **Continue an installation that stopped**. What is already installed is kept. The log is `/var/log/gentoo-install.log` and never holds your password.
+
 To keep Windows or another Linux, back up first, then shrink one of its partitions from that system to leave at least 40 GB unallocated. Choose "Install next to other systems". The installer only creates new partitions in that free space. If the other system is missing from Gentoo's boot menu, pick it in the firmware boot menu (F12 on a ThinkPad).
 
 Needs a processor with AVX2 (Intel from 2013, AMD from 2015).
+
+### Install without the window
+
+The installer keeps your choices in `/etc/gentoo-auto-installer.conf` on the installed system. Copy that file and add these lines, and another computer installs without any questions. **`MODE=erase` deletes everything on that disk without asking.**
+
+```
+DISK=/dev/nvme0n1
+MODE=erase
+PASSWORD_HASH=what "openssl passwd -6" prints
+```
+
+`MODE` can also be `free` (use free space) or `resume` (continue). `ROOT_PASSWORD_HASH` gives root its own password. Without `PASSWORD_HASH`, it asks for a password. Then run:
+
+```bash
+sudo ./gentoo-auto-installer/install.sh my-settings.conf
+```
 
 ## Use
 

@@ -1,7 +1,7 @@
 #!/bin/bash
 # boot-test.sh SHELL: installs onto a virtual disk with install.sh, boots it in a VM and checks what comes up.
 # Only the run with Noctalia installs the gaming apps, only the others give root its own password, and only Waybar's
-# tests "Optimize my system".
+# tests "Optimize my system". The three also start the installer in three different ways.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 img=/mnt/disk.img shell=$1
@@ -13,8 +13,27 @@ fi
 if [[ $shell == waybar ]]; then screenshots=(hyprland fastfetch internet optimized oxwm); fi
 truncate -s 60G "$img"
 DISK=$(losetup --find --show --partscan "$img")
-export DISK MODE=erase KERNEL=cachyos DESKTOP=both GAMING DESKTOP_SHELL="$shell" USERNAME=tester HOST=gentoo-test TIMEZONE=UTC LOCALE=en_US.UTF-8 XKB=us
-./install.sh <<<"$passwords"
+log=/var/log/gentoo-install.log
+printf '%s\n' DISK="$DISK" MODE=erase KERNEL=cachyos DESKTOP=both GAMING="$GAMING" DESKTOP_SHELL="$shell" USERNAME=tester \
+	HOST=gentoo-test TIMEZONE=UTC LOCALE=en_US.UTF-8 XKB=us >/tmp/settings
+case $shell in
+	noctalia) ./install.sh /tmp/settings <<<"$passwords" ;;
+	waybar) # nothing to type at all
+		printf '%s=%s\n' PASSWORD_HASH "$(openssl passwd -6 ci-password)" ROOT_PASSWORD_HASH "$(openssl passwd -6 ci-root)" >>/tmp/settings
+		./install.sh /tmp/settings </dev/null
+		;;
+	darkshadow) # killed while it installs packages, then continued with only the disk and the passwords
+		setsid ./install.sh /tmp/settings <<<"$passwords" &
+		until grep -qs '^==> Installing the desktop' "$log"; do kill -0 $! || exit 1; sleep 5; done
+		sleep 90
+		kill -KILL -- -$!
+		wait $! || true
+		echo "--- killed the installation"
+		until umount -R /mnt/gentoo; do fuser -km /mnt/gentoo || true; sleep 2; done
+		DISK=$DISK MODE=resume ./install.sh <<<"$passwords"
+		;;
+esac
+if grep -qE 'ci-password|ci-root|[$]6[$]' "$log"; then echo "A password is in the log"; exit 1; fi
 
 # Test-only changes: log to the first serial port, report on the second (a login prompt owns the first), log in with the password by itself and report.
 root=$(lsblk -nrpo NAME,PARTLABEL "$DISK" | awk '$2 == "gentoo-root" {print $1}')

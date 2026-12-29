@@ -23,6 +23,7 @@ echo "--- boot $boot, running from $root, kernel $(uname -r)"
 case $boot in
 1)
 	sleep 45
+	check "installation was finished and its settings kept" bash -c 'grep -x USERNAME=tester /etc/gentoo-auto-installer.conf && [[ ! -e /.unfinished ]]'
 	check "CachyOS kernel is running" grep cachyos /proc/version
 	for unit in greetd NetworkManager ananicy-cpp; do check "$unit is running" systemctl is-active "$unit"; done
 	check "network works" curl -fsS https://distfiles.gentoo.org

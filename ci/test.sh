@@ -7,8 +7,8 @@ source ./install.sh
 partprobe() { :; }
 udevadm() { :; }
 
-tmp=$(mktemp -d)
-trap 'losetup -j "$tmp/disk" -O NAME -n | xargs -r losetup -d; rm -r "$tmp"' EXIT
+tmp=$(mktemp -d) links=()
+trap 'partx --delete "$DISK" 2>/dev/null; losetup -j "$tmp/disk" -O NAME -n | xargs -r losetup -d; rm -rf "$tmp" "${links[@]}"' EXIT
 fail() { echo "FAIL: $*" >&2; exit 1; }
 new_disk() {
 	losetup -j "$tmp/disk" -O NAME -n | xargs -r losetup -d
@@ -16,7 +16,7 @@ new_disk() {
 	DISK=$(losetup --find --show "$tmp/disk")
 }
 # Runs in a subshell because die exits.
-attempt() { (partition) >"$tmp/log" 2>&1; }
+attempt() { (check_disk; partition) >"$tmp/log" 2>&1; }
 table() { sgdisk -p "$DISK" | grep -E '^ +[0-9]'; }
 sum() { dd if="$DISK" bs=1M skip="$1" count="$2" status=none | sha256sum; }
 
@@ -57,6 +57,36 @@ new_disk 60G; mkfs.ext4 -q "$DISK"; mkdir "$tmp/m"; mount "$DISK" "$tmp/m"
 if attempt; then umount "$tmp/m"; fail "erased a mounted disk"; fi
 umount "$tmp/m"
 echo "ok: refuses a disk that is in use"
+
+KERNEL=cachyos DESKTOP=both DESKTOP_SHELL=waybar GAMING=no USERNAME=sam HOST=laptop TIMEZONE=UTC LOCALE=en_US.UTF-8 XKB=de
+new_disk 60G; MODE=erase; partition >/dev/null
+partx --update "$DISK"
+mnt=$tmp/m
+# udev is not needed for the names if we make them ourselves
+efi_dev=${DISK}p1 root_dev=${DISK}p2
+mkdir -p /dev/disk/by-partuuid
+links=("/dev/disk/by-partuuid/$efi_id" "/dev/disk/by-partuuid/$root_id")
+ln -sf "$efi_dev" "${links[0]}"; ln -sf "$root_dev" "${links[1]}"
+(format) >"$tmp/log" 2>&1 || { cat "$tmp/log"; fail "could not format"; }
+old_efi=$efi_id old_root=$root_id
+unset efi_id root_id unpacked XKB USERNAME
+find_unfinished
+[[ $efi_id == "$old_efi" && $root_id == "$old_root" && $USERNAME == sam && $XKB == de && ! -v unpacked ]] || fail "did not find the stopped installation"
+mount "$root_dev" "$mnt"; echo unpacked=yes >>"$mnt/@/.unfinished"; umount "$mnt"
+find_unfinished; [[ $unpacked == yes ]] || fail "would unpack the base system twice"
+echo "ok: finds an installation that stopped, with its settings"
+mount "$root_dev" "$mnt"; rm "$mnt/@/.unfinished"; umount "$mnt"; unset root_id
+if (find_unfinished) >/dev/null 2>&1; then fail "would continue on top of a finished system"; fi
+echo "ok: leaves a finished system alone"
+
+# shellcheck disable=SC2016
+printf '%s\n' '# my laptop' '' 'HOST=from-file' 'PASSWORD_HASH=$6$a$b=c' >"$tmp/conf"
+load_settings "$tmp/conf"
+# shellcheck disable=SC2016
+[[ $HOST == from-file && $PASSWORD_HASH == '$6$a$b=c' ]] || fail "settings file was read wrong"
+echo 'PATH=/tmp' >"$tmp/conf"
+if (load_settings "$tmp/conf") 2>/dev/null; then fail "a settings file could set anything"; fi
+echo "ok: reads a settings file"
 
 mkdir -p "$tmp/src/hyproverlay" "$tmp/repos"; tar -czf "$tmp/repos.tar.gz" -C "$tmp/src" hyproverlay
 (release=file://$tmp; fetch_overlays "$tmp/repos"); [[ -d $tmp/repos/hyproverlay ]] || fail "recipes were not unpacked"

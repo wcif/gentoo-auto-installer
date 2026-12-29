@@ -1,6 +1,7 @@
 #!/bin/bash
 # Installs Gentoo with Hyprland, OXWM or both. installer.py runs this as root with the settings in the
 # environment and the passwords on stdin (the user's, then root's; without a second line root gets the same). Lines starting with "==> " drive its progress bar.
+# install.sh FILE takes the settings from a file instead. MODE=resume continues an installation that stopped.
 set -euo pipefail
 
 here=$(dirname "$(realpath "${BASH_SOURCE[0]}")")
@@ -8,12 +9,27 @@ mnt=/mnt/gentoo
 mirror=https://distfiles.gentoo.org/releases/amd64/autobuilds
 release=$(awk '/^sync-uri/ {print $3}' "$here/portage/binrepos.conf/hypr.conf")
 min_gib=40
+log=/var/log/gentoo-install.log # never holds a password, not even hashed
+settings=(KERNEL DESKTOP DESKTOP_SHELL GAMING USERNAME HOST TIMEZONE LOCALE XKB)
 
 step() { echo "==> $*"; }
 die() { echo "ERROR: $*" >&2; exit 1; }
 
+# Reads KEY=value lines. Never sourced, so a file can only set these.
+load_settings() {
+	local key value
+	while IFS='=' read -r key value || [[ -n $key ]]; do
+		if [[ -z $key || $key == \#* ]]; then continue; fi
+		[[ " DISK MODE PASSWORD_HASH ROOT_PASSWORD_HASH efi_id unpacked ${settings[*]} " == *" $key "* ]] ||
+			die "Unknown setting in $1: $key"
+		printf -v "$key" %s "$value"
+	done <"$1"
+}
+
 check_settings() {
-	[[ $MODE == erase || $MODE == free ]] || die "MODE must be erase or free"
+	local key
+	for key in "${settings[@]}"; do [[ -v $key ]] || die "Missing setting: $key"; done
+	[[ $MODE == erase || $MODE == free || $MODE == resume ]] || die "MODE must be erase, free or resume"
 	[[ $KERNEL == cachyos || $KERNEL == gentoo ]] || die "KERNEL must be cachyos or gentoo"
 	[[ $DESKTOP == hyprland || $DESKTOP == oxwm || $DESKTOP == both ]] || die "DESKTOP must be hyprland, oxwm or both"
 	[[ $DESKTOP_SHELL == noctalia || $DESKTOP_SHELL == darkshadow || $DESKTOP_SHELL == waybar ]] ||
@@ -39,15 +55,34 @@ fetch_darkshadow() {
 		die "Could not download DarkShadowShell. Your disk was not changed. Check the connection and try again."
 }
 
-# Creates the EFI and root partitions in the largest free area of $DISK and never touches an
-# existing partition. In erase mode the partition table is cleared first, so that area is the whole disk.
-partition() {
-	[[ -b $DISK ]] || die "$DISK is not a disk"
+check_disk() {
+	[[ -b ${DISK:=} ]] || die "${DISK:-DISK} is not a disk"
 	[[ -z $(lsblk -nro MOUNTPOINTS "$DISK" | tr -d '[:space:]') ]] || die "$DISK is in use. Unmount it first."
 	if lsblk -nro TYPE "$DISK" | grep -qvE '^(disk|part|loop)$'; then
 		die "$DISK has an unlocked encrypted, LVM or RAID volume. Close it first."
 	fi
+}
 
+# Loads what the installation that stopped on $DISK had chosen. Only an unfinished one has the marker, so a
+# working system is never touched.
+find_unfinished() {
+	local part top
+	top=$(mktemp -d)
+	for part in $(lsblk -nrpo NAME,TYPE "$DISK" | awk '$2 == "part" {print $1}'); do
+		[[ $(blkid -p -s PART_ENTRY_NAME -o value "$part") == gentoo-root ]] || continue
+		mount -o subvol=@ "$part" "$top" 2>/dev/null || continue
+		if [[ -s $top/.unfinished ]]; then
+			load_settings "$top/.unfinished"
+			root_id=$(blkid -p -s PART_ENTRY_UUID -o value "$part")
+		fi
+		umount "$top"
+	done
+	[[ -v root_id ]] || die "There is no stopped installation on $DISK that can continue. Choose another way to install."
+}
+
+# Creates the EFI and root partitions in the largest free area of $DISK and never touches an
+# existing partition. In erase mode the partition table is cleared first, so that area is the whole disk.
+partition() {
 	if [[ $MODE == erase ]]; then
 		wipefs --all --force "$DISK"
 		sgdisk --clear "$DISK"
@@ -74,9 +109,9 @@ partition() {
 	udevadm settle
 }
 
-format_and_mount() {
+format() {
 	# Looked up by the IDs just generated, so an existing partition can never be formatted by mistake.
-	local efi=/dev/disk/by-partuuid/$efi_id root=/dev/disk/by-partuuid/$root_id opts=noatime,compress=zstd:1 sub
+	local efi=/dev/disk/by-partuuid/$efi_id root=/dev/disk/by-partuuid/$root_id sub key
 	[[ -b $efi && -b $root ]] || die "The new partitions did not appear"
 	mkfs.vfat -F 32 -n GENTOO-EFI "$efi"
 	mkfs.btrfs --force --label gentoo "$root"
@@ -84,7 +119,16 @@ format_and_mount() {
 	mkdir -p "$mnt"
 	mount "$root" "$mnt"
 	for sub in @ @home @snapshots @cache; do btrfs subvolume create "$mnt/$sub"; done
+	{
+		for key in "${settings[@]}"; do echo "$key=${!key}"; done
+		echo "efi_id=$efi_id"
+	} >"$mnt/@/.unfinished"
 	umount "$mnt"
+}
+
+mount_target() {
+	local efi=/dev/disk/by-partuuid/$efi_id root=/dev/disk/by-partuuid/$root_id opts=noatime,compress=zstd:1
+	mkdir -p "$mnt"
 	mount -o "$opts,subvol=@" "$root" "$mnt"
 	mkdir -p "$mnt"/{home,.snapshots,var/cache,efi}
 	mount -o "$opts,subvol=@home" "$root" "$mnt/home"
@@ -118,15 +162,22 @@ unpack_base() {
 
 	tar -xpf "$mnt/stage3.tar.xz" --xattrs-include='*.*' --numeric-owner -C "$mnt"
 	rm "$mnt"/stage3.{tar.xz,asc}
+	echo unpacked=yes >>"$mnt/.unfinished"
+}
+
+# Also when continuing, so a newer installer brings its fixes.
+copy_settings() {
+	local repos=$mnt/var/db/repos
 	echo "$fstab" >"$mnt/etc/fstab"
 	# arch-chroot only shares the live system's DNS settings if this file exists.
 	rm -f "$mnt/etc/resolv.conf"
 	cp -L /etc/resolv.conf "$mnt/etc/resolv.conf"
 	cp -r "$here/portage/." "$mnt/etc/portage/"
-	mkdir -p "$mnt/var/db/repos"
-	cp -r "$overlays/." "$mnt/var/db/repos/"
+	rm -rf "$repos"/{hyproverlay,CachyOS-kernels,guru,gentoo-auto-installer} "$mnt/var/tmp/darkshadowshell"
+	mkdir -p "$repos"
+	cp -r "$overlays/." "$repos/"
 	# This repository is one too (OXWM), and updates keep it in sync with GitHub.
-	cp -r "$here" "$mnt/var/db/repos/gentoo-auto-installer"
+	cp -r "$here" "$repos/gentoo-auto-installer"
 	if [[ -d $darkshadow ]]; then cp -r "$darkshadow" "$mnt/var/tmp/darkshadowshell"; fi
 }
 
@@ -149,6 +200,7 @@ detect_nvidia() {
 setup_darkshadow() {
 	local home=/home/$USERNAME
 	install -d -o "$USERNAME" -g "$USERNAME" "$home"/.local{,/share}
+	rm -rf "$home/.local/share/darkshadowshell"
 	mv /var/tmp/darkshadowshell "$home/.local/share/"
 	chown -R "$USERNAME:" "$home/.local"
 	runuser -u "$USERNAME" -- env HOME="$home" USER="$USERNAME" SHELL=/bin/bash PATH="$home/.local/bin:$PATH" \
@@ -158,13 +210,14 @@ setup_darkshadow() {
 	grep -q rice- "$home/.config/hypr/hyprland.lua" || die "DarkShadowShell could not be set up"
 }
 
+# When an installation continues, all of this runs again, and Portage skips what is already installed.
 in_chroot() {
 	set +u; source /etc/profile; set -u
 	local files=/var/db/repos/gentoo-auto-installer/files
 
 	step "Setting language, time and keyboard"
 	ln -sf "../usr/share/zoneinfo/$TIMEZONE" /etc/localtime
-	echo "$LOCALE UTF-8" >>/etc/locale.gen
+	grep -qxF "$LOCALE UTF-8" /etc/locale.gen || echo "$LOCALE UTF-8" >>/etc/locale.gen
 	locale-gen
 	echo "LANG=$LOCALE" >/etc/locale.conf
 	# The console names some layouts differently; systemd ships the translation table.
@@ -193,7 +246,7 @@ in_chroot() {
 		fi
 	fi
 	if [[ $KERNEL == gentoo ]]; then
-		rm /etc/portage/package.mask/cachyos-kernel
+		rm -f /etc/portage/package.mask/cachyos-kernel
 		echo 'virtual/dist-kernel::CachyOS-kernels' >/etc/portage/package.mask/gentoo-kernel
 	fi
 
@@ -205,14 +258,14 @@ in_chroot() {
 	if [[ $DESKTOP != hyprland ]]; then sets+=(@desktop-oxwm); fi
 	if [[ $GAMING == yes ]]; then sets+=(@gaming); fi
 	step "Installing the desktop"
-	pkg "${sets[@]}"
-	if grep -q GenuineIntel /proc/cpuinfo; then pkg sys-firmware/intel-microcode; fi # AMD's is in linux-firmware
+	pkg --noreplace "${sets[@]}"
+	if grep -q GenuineIntel /proc/cpuinfo; then pkg --noreplace sys-firmware/intel-microcode; fi # AMD's is in linux-firmware
 	eix-update --quiet
 	flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo ||
 		echo "Flathub could not be added. Everything else works."
 
 	step "Installing the boot menu"
-	cat >>/etc/default/grub <<-EOF
+	grep -q "Added by the installer" /etc/default/grub || cat >>/etc/default/grub <<-EOF
 
 		# Added by the installer
 		GRUB_TIMEOUT=3
@@ -229,17 +282,17 @@ in_chroot() {
 	fi
 
 	step "Installing the $KERNEL kernel"
-	if [[ $KERNEL == cachyos ]]; then pkg sys-kernel/cachyos-kernel-bin; else pkg sys-kernel/gentoo-kernel-bin; fi
+	if [[ $KERNEL == cachyos ]]; then pkg --noreplace sys-kernel/cachyos-kernel-bin; else pkg --noreplace sys-kernel/gentoo-kernel-bin; fi
 	if [[ $nvidia != none ]]; then
 		step "Building the NVIDIA driver"
-		pkg x11-drivers/nvidia-drivers
+		pkg --noreplace x11-drivers/nvidia-drivers
 	fi
 	grub-mkconfig -o /boot/grub/grub.cfg
 
 	step "Creating your account"
-	useradd --create-home --groups wheel,video,audio,input,plugdev "$USERNAME" # plugdev may set up Wi-Fi
+	id "$USERNAME" &>/dev/null || useradd --create-home --groups wheel,video,audio,input,plugdev "$USERNAME" # plugdev may set up Wi-Fi
 	# shellcheck disable=SC2016 # expanded by the user's shell
-	echo '[[ $- != *i* || -n ${BASH_EXECUTION_STRING-} || $(</proc/$PPID/comm) == fish ]] || exec fish # type bash to get bash' \
+	grep -qs "exec fish" "/home/$USERNAME/.bashrc" || echo '[[ $- != *i* || -n ${BASH_EXECUTION_STRING-} || $(</proc/$PPID/comm) == fish ]] || exec fish # type bash to get bash' \
 		>>"/home/$USERNAME/.bashrc"
 	install -D -m440 /dev/stdin /etc/sudoers.d/wheel <<<'%wheel ALL=(ALL:ALL) ALL'
 	# Password windows ask for root's password by default. This makes them take the user's own, like sudo.
@@ -300,13 +353,26 @@ in_chroot() {
 
 main() {
 	((EUID == 0)) || die "Run this as root"
+	if (($#)); then load_settings "$1"; fi
+	local password root_password hash root_hash key env=()
+	check_disk
+	if [[ ${MODE:=} == resume ]]; then find_unfinished; fi
 	check_settings
-	local password root_password hash root_hash
-	IFS= read -r password
-	[[ -n $password ]] || die "The password is empty"
-	IFS= read -r root_password || true
-	hash=$(openssl passwd -6 -stdin <<<"$password")
-	root_hash=$(openssl passwd -6 -stdin <<<"${root_password:-$password}")
+	if [[ -v PASSWORD_HASH ]]; then
+		hash=$PASSWORD_HASH root_hash=${ROOT_PASSWORD_HASH:-$PASSWORD_HASH}
+		[[ $hash == \$6\$* && $root_hash == \$6\$* ]] || die "PASSWORD_HASH must be what 'openssl passwd -6' prints"
+	elif [[ -t 0 ]]; then
+		echo "Choose the password for $USERNAME and root."
+		hash=$(openssl passwd -6)
+		root_hash=$hash
+	else
+		IFS= read -r password || true
+		[[ -n $password ]] || die "The password is empty"
+		IFS= read -r root_password || true
+		hash=$(openssl passwd -6 -stdin <<<"$password")
+		root_hash=$(openssl passwd -6 -stdin <<<"${root_password:-$password}")
+	fi
+	exec > >(tee -a "$log") 2>&1
 
 	step "Checking downloads"
 	overlays=$(mktemp -d)
@@ -314,17 +380,26 @@ main() {
 	darkshadow=$(mktemp -d)/darkshadowshell
 	if [[ $DESKTOP != oxwm && $DESKTOP_SHELL == darkshadow ]]; then fetch_darkshadow "$darkshadow"; fi
 
-	step "Preparing the disk"
-	partition
 	trap 'umount -R "$mnt" 2>/dev/null || true' EXIT
-	format_and_mount
-	step "Downloading the Gentoo base system"
-	unpack_base
-	arch-chroot "$mnt" env USERNAME="$USERNAME" HOST="$HOST" TIMEZONE="$TIMEZONE" LOCALE="$LOCALE" XKB="$XKB" \
-		KERNEL="$KERNEL" DESKTOP="$DESKTOP" DESKTOP_SHELL="$DESKTOP_SHELL" GAMING="$GAMING" bash /var/db/repos/gentoo-auto-installer/install.sh --chroot
+	if [[ $MODE != resume ]]; then
+		step "Preparing the disk"
+		partition
+		format
+	fi
+	mount_target
+	# installer.py offers to continue from here on.
+	step "Installing the Gentoo base system"
+	if [[ ! -v unpacked ]]; then unpack_base; fi
+	copy_settings
+	for key in "${settings[@]}"; do env+=("$key=${!key}"); done
+	arch-chroot "$mnt" env "${env[@]}" bash /var/db/repos/gentoo-auto-installer/install.sh --chroot
 	# Set last and already hashed, so the password itself is never on disk or in a process list.
 	printf '%s\n' "$USERNAME:$hash" "root:$root_hash" | arch-chroot "$mnt" chpasswd --encrypted
 	ln -sf ../run/systemd/resolve/stub-resolv.conf "$mnt/etc/resolv.conf"
+	# Kept for the next computer: a settings file without the passwords and the disk.
+	printf '%s\n' "${env[@]}" >"$mnt/etc/gentoo-auto-installer.conf"
+	cp "$log" "$mnt/var/log/"
+	rm "$mnt/.unfinished"
 	# Never deleted, and in the boot menu like the ones before updates.
 	btrfs subvolume snapshot "$mnt" "$mnt/.snapshots/fresh-install"
 	arch-chroot "$mnt" grub-mkconfig -o /boot/grub/grub.cfg
@@ -334,5 +409,5 @@ main() {
 
 # Sourcing the file only loads the functions, which is how ci/test.sh tests them.
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
-	if [[ ${1:-} == --chroot ]]; then in_chroot; else main; fi
+	if [[ ${1:-} == --chroot ]]; then in_chroot; else main "$@"; fi
 fi
