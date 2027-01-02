@@ -82,9 +82,9 @@ sudo ./gentoo-auto-installer/install.sh my-settings.conf
 
 | Action | Hyprland | OXWM |
 |---|---|---|
-| Terminal | Super + Q | Super + Enter |
+| Terminal | Super + Enter | Super + Enter |
 | App launcher | Super + R | Super + D |
-| Close window | Super + C | Super + Q |
+| Close window | Super + Q | Super + Q |
 | Move window | Super + Shift + arrow keys | Super + Shift + J or K |
 | Lock | Super + L | Super + Shift + L |
 | Log out | Super + M | Super + Shift + Q |
