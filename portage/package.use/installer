@@ -3,7 +3,7 @@ media-libs/mesa vulkan
 media-video/pipewire sound-server
 app-admin/cachyos-settings zram
 gui-apps/waybar network tray wifi
-# Required by os-prober, Firefox and Thunar.
+# Required by os-prober, Firefox and the icons in the bar.
 sys-boot/grub mount
 media-libs/libvpx postproc
 dev-libs/libdbusmenu gtk3

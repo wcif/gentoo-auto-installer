@@ -89,6 +89,11 @@ case $boot in
 	sleep 6
 	check "the terminal opens fish" pgrep -u tester -x fish
 	wait
+	as_tester timeout 10 foot yazi &
+	sleep 6
+	check "the file manager opens" pgrep -u tester -x yazi
+	wait
+	check "nothing from Xfce is installed" bash -c '! compgen -G "/var/db/pkg/xfce-*/*"'
 	check "a scheduler can be chosen for every start" bash -c 'gentoo-setup scheduler bpfland && sleep 20 && grep enabled /sys/kernel/sched_ext/state'
 	as_tester timeout 25 gentoo-hello &
 	sleep 12

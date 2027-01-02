@@ -23,4 +23,7 @@ media-sound/pamixer::guru ~amd64
 x11-misc/matugen::guru ~amd64
 x11-themes/adw-gtk3::guru ~amd64
 x11-themes/bibata-xcursors::guru ~amd64
+app-misc/yazi::guru ~amd64
+# Yazi needs a newer version than the stable one.
+dev-libs/jemalloc ~amd64
 gui-apps/wf-recorder ~amd64

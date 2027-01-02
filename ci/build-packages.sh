@@ -29,7 +29,7 @@ else
 fi
 
 build --update --deep --newuse @world
-desktop=(@desktop-base @desktop-hyprland @desktop-oxwm @gaming @shell-{noctalia,darkshadow,waybar})
+desktop=(@desktop-base @file-manager @desktop-hyprland @desktop-oxwm @gaming @shell-{noctalia,darkshadow,waybar})
 if [[ ${1:-} == openrc ]]; then desktop+=(@desktop-openrc); fi
 build "${desktop[@]}" || {
 	# List every missing setting at once instead of one per run.

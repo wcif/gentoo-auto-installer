@@ -340,6 +340,7 @@ in_chroot() {
 	local sets=(@desktop-base)
 	if [[ $DESKTOP != oxwm ]]; then sets+=(@desktop-hyprland "@shell-$DESKTOP_SHELL"); fi
 	if [[ $DESKTOP != hyprland ]]; then sets+=(@desktop-oxwm); fi
+	if [[ $DESKTOP != hyprland || $DESKTOP_SHELL != darkshadow ]]; then sets+=(@file-manager); fi # DarkShadowShell has its own
 	if [[ $INIT == openrc ]]; then sets+=(@desktop-openrc); fi
 	step "Installing the desktop"
 	pkg --noreplace "${sets[@]}"

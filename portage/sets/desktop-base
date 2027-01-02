@@ -1,7 +1,6 @@
 gnome-extra/polkit-gnome
 gui-libs/greetd
 gui-apps/tuigreet
-xfce-base/thunar
 www-client/firefox
 media-video/pipewire
 media-video/wireplumber

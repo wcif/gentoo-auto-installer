@@ -89,11 +89,13 @@ sudo ./gentoo-auto-installer/install.sh my-settings.conf
 | Lock | Super + L | Super + Shift + L |
 | Log out | Super + M | Super + Shift + Q |
 | Copy a screenshot of an area | Print | Super + S |
-| Files | Super + E | type `thunar` in the launcher |
+| Files | Super + E | Super + E |
 | Show all keys | | Super + Shift + / |
 | Settings | `~/.config/hypr/hyprland.lua` | `~/.config/oxwm/config.lua` |
 
 Terminals open fish, which suggests commands as you type. Type `bash` for bash. `eix NAME` finds packages, and Flathub is set up for `flatpak install`.
+
+Files opens [Yazi](https://yazi-rs.github.io), a fast file manager in the terminal: move with the arrow keys, open with Enter, quit with Q, and press F1 or ~ for all keys. To open a USB stick, find its name with `lsblk` and run `udisksctl mount -b /dev/NAME`. DarkShadowShell has its own file manager with a window instead.
 
 For Wi-Fi, click the network icon in the bar. `nmtui` in a terminal always works too.
 
@@ -148,7 +150,7 @@ These are on from the start: the CachyOS kernel, prebuilt programs for modern pr
 
 - **Gentoo stable**: almost everything, prebuilt for modern processors (x86-64-v3) by Gentoo.
 - **[hyproverlay](https://codeberg.org/hyproverlay/hyproverlay)**: Hyprland, which Gentoo no longer packages itself.
-- **[GURU](https://github.com/gentoo/guru)**, Gentoo's user repository: Noctalia and what DarkShadowShell needs. Nothing else is taken from it.
+- **[GURU](https://github.com/gentoo/guru)**, Gentoo's user repository: Noctalia, Yazi and what DarkShadowShell needs. Nothing else is taken from it.
 - **This repository's `x11-wm/oxwm`**: the recipe for OXWM, built from its official release.
 - **[CachyOS-kernels](https://github.com/Szowisz/CachyOS-kernels)**: the CachyOS kernel and its performance settings.
 - **This repository's `binhost` release**: prebuilt copies of what Gentoo does not prebuild. GitHub Actions refreshes it daily. If a package is missing there, it is compiled on your computer instead.
