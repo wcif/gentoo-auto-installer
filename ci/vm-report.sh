@@ -94,6 +94,8 @@ case $boot in
 	sleep 6
 	check "the file manager opens" pgrep -u tester -x yazi
 	wait
+	check "Neovim starts with Tony's settings and no errors" test "$(as_tester timeout 30 nvim --headless \
+		'+lua io.stdout:write(vim.g.colors_name, vim.fn.maparg(" ff", "n") ~= "" and " ok" or "", vim.fn.execute("messages"))' +qa 2>&1)" = "tokyonight-moon ok"
 	check "nothing from Xfce is installed" bash -c '! compgen -G "/var/db/pkg/xfce-*/*"'
 	check "a scheduler can be chosen for every start" bash -c 'gentoo-setup scheduler bpfland && sleep 20 && grep enabled /sys/kernel/sched_ext/state'
 	as_tester timeout 25 gentoo-hello &

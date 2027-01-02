@@ -19,12 +19,14 @@ media-fonts/jetbrains-mono
 app-admin/cachyos-settings
 app-admin/sudo
 app-editors/nano
+app-editors/neovim
 app-misc/fastfetch
 app-portage/eix
 app-portage/gentoolkit
 app-shells/fish
 dev-vcs/git
 sys-apps/flatpak
+sys-apps/ripgrep
 sys-boot/grub
 sys-boot/os-prober
 sys-fs/btrfs-progs

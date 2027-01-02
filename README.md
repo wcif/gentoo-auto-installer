@@ -97,6 +97,8 @@ Terminals open fish, which suggests commands as you type. Type `bash` for bash. 
 
 Files opens [Yazi](https://yazi-rs.github.io), a fast file manager in the terminal: move with the arrow keys, open with Enter, quit with Q, and press F1 or ~ for all keys. To open a USB stick, find its name with `lsblk` and run `udisksctl mount -b /dev/NAME`. DarkShadowShell has its own file manager with a window instead.
 
+[Neovim](https://neovim.io) comes with [Tony's settings](https://github.com/tonybanters/nvim): type `nvim` in the terminal. Space is its main key: Space, F, F finds files. Type `:q` and press Enter to quit. His page lists all the keys.
+
 For Wi-Fi, click the network icon in the bar. `nmtui` in a terminal always works too.
 
 If you installed both, press F3 on the login screen to switch. It remembers your choice.

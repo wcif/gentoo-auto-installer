@@ -248,6 +248,16 @@ setup_darkshadow() {
 	EOF
 }
 
+# Tony's settings have no license, so they come from his own repository. The first start downloads the add-ons, so do
+# it now. Not worth stopping the installation for: Neovim works without them, and gets missing add-ons when it starts.
+setup_neovim() {
+	local home=/home/$USERNAME
+	step "Setting up Neovim"
+	[[ -e $home/.config/nvim ]] || runuser -u "$USERNAME" -- git clone --quiet --depth 1 https://github.com/tonybanters/nvim.git "$home/.config/nvim" &&
+		runuser -u "$USERNAME" -- env HOME="$home" timeout 300 nvim --headless +qa </dev/null ||
+		echo "Could not set up Neovim completely."
+}
+
 # What systemd does by itself or with a few "enable"s. Runs after everything is installed.
 setup_openrc() {
 	local service user=/home/$USERNAME/.config/rc/runlevels
@@ -417,6 +427,7 @@ in_chroot() {
 		step "Setting up DarkShadowShell"
 		setup_darkshadow
 	fi
+	setup_neovim
 	if [[ $GAMING == yes ]]; then
 		step "Setting up the gaming apps"
 		setup_gaming
