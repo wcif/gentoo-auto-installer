@@ -491,7 +491,8 @@ main() {
 	if [[ ! -v unpacked ]]; then unpack_base; fi
 	copy_settings
 	for key in "${settings[@]}"; do env+=("$key=${!key}"); done
-	arch-chroot "$mnt" env "${env[@]}" bash /var/db/repos/gentoo-auto-installer/install.sh --chroot
+	# The live system may set XDG_CONFIG_HOME, and apps would then not look in the new home folder.
+	arch-chroot "$mnt" env -u XDG_CONFIG_HOME "${env[@]}" bash /var/db/repos/gentoo-auto-installer/install.sh --chroot
 	# Set last and already hashed, so the password itself is never on disk or in a process list.
 	printf '%s\n' "$USERNAME:$hash" "root:$root_hash" | arch-chroot "$mnt" chpasswd --encrypted
 	rm -f "$mnt/etc/resolv.conf" # NetworkManager writes it, or systemd-resolved
