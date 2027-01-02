@@ -45,6 +45,7 @@ sudo ./gentoo-auto-installer/install.sh my-settings.conf
 | Terminal | Super + Q | Super + Enter |
 | App launcher | Super + R | Super + D |
 | Close window | Super + C | Super + Q |
+| Move window | Super + Shift + arrow keys | Super + Shift + J or K |
 | Lock | Super + L | Super + Shift + L |
 | Log out | Super + M | Super + Shift + Q |
 | Copy a screenshot of an area | Print | Super + S |

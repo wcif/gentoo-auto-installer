@@ -68,6 +68,7 @@ case $boot in
 	check "$shell is running" pgrep -u tester -x "$bar"
 	config_errors() { as_tester hyprctl configerrors | tee /dev/stderr | grep -qi error; }
 	if config_errors 2>/tmp/config-errors; then cat /tmp/config-errors; touch /home/ci-failed; echo "FAIL: Hyprland config errors"; fi
+	check "each arrow key moves the window once" test "$(as_tester hyprctl binds | grep -A2 'modmask: 65$' | grep -ciE 'key: (left|right|up|down)$')" = 4
 	check "root has the right password" bash -c 'runuser -u tester -- su -c true < /etc/ci-root-password'
 	check "Wi-Fi can be set up without a password" pkcheck --process "$(pgrep -u tester -ox "$bar")" --action-id org.freedesktop.NetworkManager.settings.modify.system
 	check "password windows ask for the user's own password" bash -c 'runuser -u tester -- script -qec "timeout 5 pkexec true" /dev/null </dev/null | grep -i "authenticating as: tester"'

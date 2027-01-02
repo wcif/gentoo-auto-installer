@@ -238,6 +238,14 @@ setup_darkshadow() {
 		--skip=nautilus,calendar,mpvpaper </dev/null || true
 	# Its exit code says nothing useful, so look at the result.
 	grep -q rice- "$home/.config/hypr/hyprland.lua" || die "DarkShadowShell could not be set up"
+	# Only once, also when the installation is continued: a key that is set twice moves the window twice.
+	grep -q window.move "$home/.config/hypr/user.lua" || cat >>"$home/.config/hypr/user.lua" <<-'EOF'
+
+		-- Move the window with SUPER + SHIFT + arrow keys
+		for _, dir in ipairs({ "left", "right", "up", "down" }) do
+		    hl.bind("SUPER + SHIFT + " .. dir, hl.dsp.window.move({ direction = dir }))
+		end
+	EOF
 }
 
 # What systemd does by itself or with a few "enable"s. Runs after everything is installed.
