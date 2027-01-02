@@ -88,7 +88,7 @@ Turn on **Gaming apps** in the installer, or add them later in Gentoo Hello, to 
 gentoo-update
 ```
 
-This shows Gentoo's news, updates everything including the gaming apps, asks about settings files that both you and the update changed, and offers to remove what is no longer needed. It takes a snapshot of the system first, and the last five are kept, plus one of the fresh install that is never deleted. If an update breaks something, restart, choose **Undo an update** in the boot menu, and pick a snapshot. To make it permanent, run this from there and restart:
+This shows Gentoo's news, updates everything including your Flatpak apps, asks about settings files that both you and the update changed, offers to remove what is no longer needed, and clears old kernels out of the boot menu. It takes a snapshot of the system first, and the last five are kept, plus one of the fresh install that is never deleted. If an update breaks something, restart, choose **Undo an update** in the boot menu, and pick a snapshot. To make it permanent, run this from there and restart:
 
 ```bash
 gentoo-update rollback

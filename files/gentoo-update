@@ -85,11 +85,18 @@ eselect news read new || true
 emerge --ask --update --deep --newuse --quiet-build @world
 # Only asks about settings files that both you and the update changed.
 [[ ! -t 0 ]] || dispatch-conf
-emerge --ask --depclean
+emerge --ask --depclean || echo "Nothing was removed. Continuing."
+# Removing a kernel package leaves its files in /boot. Without their modules they are useless; snapshots have their own.
+for kernel in /boot/{kernel,vmlinuz}-*{cachyos,gentoo-dist}*; do
+	version=${kernel#/boot/*-} version=${version%.old}
+	[[ -e $kernel && ! -d /lib/modules/$version/kernel && $version != "$(uname -r)" ]] || continue
+	echo "Removing the old kernel $version from the boot menu."
+	rm -f /boot/*-"$version"{,.img}{,.old}
+done
 grub-mkconfig -o /boot/grub/grub.cfg
-if [[ -x /usr/local/bin/gaming-setup ]]; then
-	gaming-setup || echo "The gaming apps could not be updated. The rest of the system was."
-fi
+# gaming-setup updates every Flatpak app, not only the gaming ones.
+if [[ -x /usr/local/bin/gaming-setup ]]; then gaming-setup; else flatpak update --noninteractive; fi ||
+	echo "The Flatpak apps could not be updated. The rest of the system was."
 if [[ -e $optimized ]]; then
 	if command -v systemctl >/dev/null; then
 		systemctl start --no-block gentoo-optimize

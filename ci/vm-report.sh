@@ -132,12 +132,15 @@ case $boot in
 	check "rollback removed the change" test ! -e /etc/bad-update
 	# The real script without its yes/no questions.
 	sed 's/ --ask / /' /usr/local/bin/gentoo-update >/home/ci-update; chmod +x /home/ci-update
+	touch /boot/{kernel-1.0-cachyos,vmlinuz-1.0-cachyos.old,initramfs-1.0-cachyos.img} # as an update leaves them behind
 	date
 	timeout 2400 /home/ci-update </dev/null >/home/ci-update.log 2>&1 || { touch /home/ci-failed; echo "FAIL: gentoo-update"; }
 	date
 	grep -vE '^>>> (Jobs|Installing|Completed)|^$' /home/ci-update.log | cut -c1-200 | tail -n 100
 	check "gentoo-update got the package list" grep "sync for repo: gentoo, returned code = 0" /home/ci-update.log
 	check "gentoo-update took a snapshot" compgen -G "/.snapshots/20*"
+	check "gentoo-update removed only the old kernel" bash -c "! ls /boot/*-1.0-cachyos* && ls /boot/*-$(uname -r)"
+	check "gentoo-update updated the Flatpak apps" bash -c '! grep "Flatpak apps could not be updated" /home/ci-update.log'
 	if [[ -x /usr/local/bin/gaming-setup ]]; then
 		for app in com.valvesoftware.Steam net.lutris.Lutris com.heroicgameslauncher.hgl com.discordapp.Discord; do
 			check "$app is installed" flatpak info "$app"
