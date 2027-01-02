@@ -8,9 +8,9 @@ Installing Gentoo by hand often takes a day of typing commands and compiling. He
 
 | DarkShadowShell | Noctalia |
 |---|---|
-| ![Hyprland with DarkShadowShell and its control center](docs/darkshadow.jpg) | ![Hyprland with Noctalia and a terminal showing the CachyOS kernel](docs/noctalia.jpg) |
+| ![Hyprland with DarkShadowShell and its control center](docs/darkshadow.jpg) | ![Hyprland with Noctalia and its Wi-Fi menu](docs/noctalia.jpg) |
 | **Waybar** | **Gentoo Hello** |
-| ![Hyprland with Waybar and a terminal](docs/waybar.jpg) | ![The Gentoo Hello app with buttons to update and optimize](docs/hello.jpg) |
+| ![Hyprland with Waybar](docs/waybar.jpg) | ![The Gentoo Hello app with buttons to update and optimize](docs/hello.jpg) |
 
 ## What you get
 
