@@ -1,6 +1,42 @@
 # gentoo-auto-installer
 
-Installs Gentoo with [Hyprland](https://hypr.land), [OXWM](https://github.com/tonybanters/oxwm) or both, plus the CachyOS kernel, from a graphical window. Almost everything is downloaded ready-made instead of compiled.
+[![Tests](https://github.com/wcif/gentoo-auto-installer/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wcif/gentoo-auto-installer/actions/workflows/ci.yml)
+
+**Gentoo with a finished desktop and the CachyOS kernel, in about 11 minutes.**
+
+Installing Gentoo by hand often takes a day of typing commands and compiling. Here you fill in one window and press **Install**. Almost everything is downloaded ready-made, and you still get a real Gentoo with `emerge`, where you can compile whatever you like.
+
+| DarkShadowShell | Noctalia |
+|---|---|
+| ![Hyprland with DarkShadowShell and its control center](docs/darkshadow.jpg) | ![Hyprland with Noctalia and a terminal showing the CachyOS kernel](docs/noctalia.jpg) |
+| **Waybar** | **Gentoo Hello** |
+| ![Hyprland with Waybar and a terminal](docs/waybar.jpg) | ![The Gentoo Hello app with buttons to update and optimize](docs/hello.jpg) |
+
+## What you get
+
+- **A desktop that is ready to use:** [Hyprland](https://hypr.land) with a choice of three shells, [OXWM](https://github.com/tonybanters/oxwm), or both. Wi-Fi, Bluetooth, sound, notifications and a lock screen are set up.
+- **Speed:** the CachyOS kernel and its settings, and programs built for modern processors.
+- **Your choice of systemd or OpenRC.**
+- **Updates you can undo:** every update takes a snapshot first, which you can start from the boot menu.
+- **Gaming in one switch:** Steam, CachyOS Proton, Lutris, Heroic, Discord, MangoHud and GameMode.
+- **Buttons instead of commands:** Gentoo Hello updates, optimizes and changes the kernel for you.
+- **An installer that does not give up:** if the internet or the power goes away, it continues where it stopped.
+
+## How long it takes
+
+| | Time |
+|---|---|
+| Installing | 9 to 14 minutes, 11 on average |
+| Gaming apps | downloaded in the background after the first start |
+| "Optimize my system" (optional) | about an hour, in the background |
+
+Measured over 24 test installs on virtual computers with 4 processor cores and fast internet. Slower internet or an NVIDIA card, whose driver is compiled, makes it longer.
+
+## How it is tested
+
+Every day, GitHub builds the packages and does six complete installs: each shell with systemd and with OpenRC. Each one starts the desktop and checks the internet, sound, passwords, updating and undoing an update.
+
+It also runs on a real AMD ThinkPad, where Wi-Fi, sound and sleep work. **Not tried on a real computer yet:** NVIDIA cards, installing next to Windows, and playing games. If you try one of those, please [say how it went](https://github.com/wcif/gentoo-auto-installer/issues).
 
 ## Install
 
@@ -11,6 +47,10 @@ Installs Gentoo with [Hyprland](https://hypr.land), [OXWM](https://github.com/to
    ```bash
    git clone https://github.com/wcif/gentoo-auto-installer && ./gentoo-auto-installer/installer.py
    ```
+
+4. Fill in the window and press **Install**. "Erase the whole disk" deletes everything on the disk you pick. Restart when it is done.
+
+   <img src="docs/installer.png" alt="The installer window, with the disk, account, region and system settings on one page" width="380">
 
 If the installation stops, for example because the internet went away, press **Try again**. After a restart, open the installer again and choose **Continue an installation that stopped**. What is already installed is kept. The log is `/var/log/gentoo-install.log` and never holds your password.
 
@@ -114,3 +154,7 @@ These are on from the start: the CachyOS kernel, prebuilt programs for modern pr
 - **This repository's `binhost` release**: prebuilt copies of what Gentoo does not prebuild. GitHub Actions refreshes it daily. If a package is missing there, it is compiled on your computer instead.
 
 NVIDIA cards use CachyOS's long-term kernel, because NVIDIA's driver is slow to support new ones. The driver is compiled during the install. Cards older than the GTX 750 use the open nouveau driver.
+
+## Planned
+
+- A USB image of its own that starts straight into the installer.

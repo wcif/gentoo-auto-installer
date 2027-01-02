@@ -2,7 +2,7 @@ name: ci
 on:
   push:
     branches: [main, "claude/**"]
-    paths-ignore: ["**.md", installer.py]
+    paths-ignore: ["**.md", "docs/**", installer.py]
   schedule:
     - cron: "17 3 * * *" # keep the prebuilt packages in step with Gentoo
   workflow_dispatch:
